@@ -38,6 +38,11 @@
 #      Beside Rush 2's disk shader cache, RasterShader takes the web's WGSL cache as well as Rush 2's compiled blobs,
 #      RasterShaderCache has both's members, the shader threads are one on a page and Rush 2's at most 4 elsewhere, and
 #      the web's replacement batch lock is held in Rush 2's applyReplacementDirectories, where packs are swapped in.
+#      Rush 2's pipelined frames (each recorded while the GPU draws the one before, finished by a completion thread, with
+#      ringing uploaders) are off on a page, which draws a game frame's frames on the web's own present path, the
+#      timestamps still left out of what finishes a frame there; in rt64_tmem_hasher.h the web's faster TLUT hashing
+#      stands for Rush 2's own (the same table of the bytes seen, the same hash); and its car scene copy shaders are
+#      among the WGSL ones.
 #      N64ModernRuntime: the VI thread's wait for the browser's frame inside Rush 2's not-turbo branch, and its screen
 #      update, queued after the VI's swap on a page (ULTRAMODERN_SCREEN_UPDATE_AFTER_VI), left out in turbo; in config.cpp
 #      Rush 2's own parse of an option the file leaves out to its default, which does what the web's did.

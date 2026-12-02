@@ -211,12 +211,13 @@ static void add_lod_option(recomp::config::Config& config) {
 
 namespace draw_distance_option {
     const std::string id = "draw_distance";
-    enum class DrawDistance : uint32_t { Original, Double, Triple, Quadruple };
+    // Saved by key name (config.json), so values can be inserted without a migration.
+    enum class DrawDistance : uint32_t { Original, OneAndHalf, Double, Triple, Quadruple };
 
     float factor(recomp::config::ConfigValueVariant value) {
-        constexpr float factors[] = { 1.0f, 2.0f, 3.0f, 4.0f };
+        constexpr float factors[] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f };
         uint32_t i = std::get<uint32_t>(value);
-        return i < 4 ? factors[i] : 1.0f;
+        return i < std::size(factors) ? factors[i] : 1.0f;
     }
 }
 
@@ -233,6 +234,7 @@ static void add_draw_distance_option(recomp::config::Config& config) {
         "original distance.",
         {
             { DrawDistance::Original, "Original", "Original" },
+            { DrawDistance::OneAndHalf, "OneAndHalf", "1.5x" },
             { DrawDistance::Double, "Double", "2x" },
             { DrawDistance::Triple, "Triple", "3x" },
             { DrawDistance::Quadruple, "Quadruple", "4x" },
@@ -591,12 +593,13 @@ namespace car_reflections_option {
 
 namespace reflection_rate_option {
     const std::string id = "car_reflection_rate";
-    enum class Rate : uint32_t { Thirty, Sixty, EveryFrame };
+    // Fifteen was added after the others, so it takes the next value and existing saves keep theirs.
+    enum class Rate : uint32_t { Thirty, Sixty, EveryFrame, Fifteen };
 
     // Applies the rate: how many times a second RT64 redraws the reflections, 0 for every frame.
     void apply(recomp::config::ConfigValueVariant value) {
-        static const float rates[] = { 30.0f, 60.0f, 0.0f };
-        RT64::CarReflectionUpdatesPerSecond = rates[std::min(std::get<uint32_t>(value), 2u)];
+        static const float rates[] = { 30.0f, 60.0f, 0.0f, 15.0f };
+        RT64::CarReflectionUpdatesPerSecond = rates[std::min(std::get<uint32_t>(value), 3u)];
     }
 }
 
@@ -692,11 +695,12 @@ static void add_car_reflections_option(recomp::config::Config& config) {
     config.add_enum_option(
         reflection_rate_option::id,
         "Reflection Rate",
-        "Sets how often the Cube Map reflections are redrawn. <recomp-color primary>30</recomp-color> and "
-        "<recomp-color primary>60</recomp-color> redraw them that many times a second, and "
-        "<recomp-color primary>Every Frame</recomp-color> keeps up with the screen. Higher takes more graphics card "
-        "time.",
+        "Sets how often the Cube Map reflections are redrawn. <recomp-color primary>15</recomp-color>, "
+        "<recomp-color primary>30</recomp-color> and <recomp-color primary>60</recomp-color> redraw them that many "
+        "times a second, and <recomp-color primary>Every Frame</recomp-color> keeps up with the screen. Higher takes "
+        "more graphics card time.",
         {
+            { Rate::Fifteen, "15", "15" },
             { Rate::Thirty, "30", "30" },
             { Rate::Sixty, "60", "60" },
             { Rate::EveryFrame, "EveryFrame", "Every Frame" },

@@ -6,11 +6,14 @@
 # (ui_mod_menu.cpp) is listed too.
 # merged from N64Recomp-browser cda4133e8f75214073af0dfd19c31f7cbe73da46
 rt64 CMakeLists.txt
+rt64 src/common/rt64_tmem_hasher.h
 rt64 src/hle/rt64_application.cpp
 rt64 src/hle/rt64_rsp.cpp
 rt64 src/hle/rt64_present_queue.cpp
 rt64 src/hle/rt64_shared_queue_resources.h
 rt64 src/hle/rt64_workload_queue.cpp
+rt64 src/hle/rt64_workload_queue.h
+rt64 src/render/rt64_buffer_uploader.h
 rt64 src/render/rt64_framebuffer_renderer.cpp
 rt64 src/render/rt64_raster_shader.cpp
 rt64 src/render/rt64_raster_shader.h

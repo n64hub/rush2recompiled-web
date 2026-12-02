@@ -706,10 +706,10 @@ ref = "docs/functions/rush2_globals.md#rush-2-global-variables"
 vram = 0x80022FE4
 name = "gfx_frame_state_d"
 type = "u32"
-desc = "Gfx frame state word written by init, frame setup, scene_walk. (low confidence)"
+desc = "Matrix pool cursor: the next free 64-byte Mtx of the frame, taken by each scene node drawn in a view (scene_walk_8007B518 passes it to the node matrix builders and bumps it, no bounds check). Set per frame by gfx_frame_setup_800B45B4, then moved by rush2_players4_frame_buffers to the frame's own 1 MB pool above 16 MB (recomp::alloc; rush2_interp_node_matrix wraps the G_MTX in gEXSetRDRAMExtended)."
 area = "render"
-status = "inferred"
-ref = "docs/functions/rush2_globals.md#rush-2-global-variables"
+status = "verified"
+ref = "docs/players4.md#matrix-pool"
 
 [[var]]
 vram = 0x80022FE8
@@ -2468,12 +2468,12 @@ ref = "docs/functions/rush2_globals.md#rush-2-global-variables"
 
 [[var]]
 vram = 0x800BFC50
-name = "track_load_flag"
-type = "u8"
-desc = "Byte written by race_load_track and track_load_path_wrapper. (low confidence)"
-area = "track"
-status = "inferred"
-ref = "docs/functions/rush2_globals.md#rush-2-global-variables"
+name = "finish_cam_flags"
+type = "u8[8]"
+desc = "Per car: 1 once a player's car finished (checkpoint_passed_8008F220 at 0x8008F3A0, time at 0x800BFC30 + car * 4); cam_update_all_players_8009D9F4 then holds the view in the finish orbit (mode 5, 10 on tracks 7/9) and ignores VIEW. The track loads clear cars 0-1; the recomp clears 2-7 too."
+area = "camera"
+status = "verified"
+ref = "docs/players4.md#finish-camera-flags"
 
 [[var]]
 vram = 0x800C07BC
@@ -9427,7 +9427,7 @@ ref = "docs/functions/rush2_globals.md#rush-2-global-variables"
 vram = 0x800FAEAC
 name = "late_node_first"
 type = "s16"
-desc = "Late node pass: index of the first scene node with flag 0x40000 that scene_walk skipped (-1 none); view_fog_setup walks that node's level again from it at L_8007D980 drawing only the 0x40000 nodes."
+desc = "Late node pass: index of the first scene node with flag 0x40000 that scene_walk skipped (-1 none); view_fog_setup walks that node's level again from it at L_8007D980 drawing only the 0x40000 nodes (src/rush2049/car2049.cpp draw_late_nodes runs that pass just before the countdown sign polygon instead and sets this to -1, issue 94)."
 area = "render"
 status = "verified"
 ref = "docs/rush2049_research/dreamcast.md#translucent-strips-drawn-last-v"
