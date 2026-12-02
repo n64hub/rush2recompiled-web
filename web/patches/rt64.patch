@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 448c9b3..ff453c9 100644
+index 448c9b3..3b10779 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -11,7 +11,34 @@ endif()
+@@ -11,7 +11,42 @@ endif()
  option(RT64_STATIC "Build RT64 as a static library" OFF)
  
  
@@ -15,29 +15,37 @@ index 448c9b3..ff453c9 100644
 +option(RT64_GAME_FRAME_WORKLOADS "The workloads a game frame is drawn in (one per RSP task the game ends with a full sync) are interpolated as one frame, not each as a frame of its own, so a game that draws a frame in several tasks interpolates (always on with Emscripten)" OFF)
 +option(RT64_FREE_DISCARDED_TARGETS "Free the render targets of a framebuffer whose RAM the CPU overwrote once nothing draws to it again for a few seconds, so a game that moves its framebuffers (one per level) does not keep every one on the GPU (on by default on the desktop too, always on with Emscripten)" ON)
 +option(RT64_INTERPOLATE_CAMERA_EYE "Interpolate a camera's eye between two game frames on the line between its two places, not by lerping the view's translation, which is the eye in the view's own axes (always on with Emscripten)" OFF)
++option(RT64_SLERP_CAMERA_ROTATION "Turn a view between two game frames at a constant rate (a slerp of its two rotations, its eye on the line between its two places) where no matrix group decomposes it, not lerp its rotation a component at a time, which squeezes the world toward the view's up axis between frames as a camera turns, the more the further it looks up or down" OFF)
 +option(RT64_SKIP_COLLAPSED_MATCHES "Never pair a transform that collapses what it draws (a zero determinant: a scale of 0, or a matrix of zeros) with one that does not, from one game frame to the next, so that an object the game hides is not interpolated between its last matrix and none (always on with Emscripten)" OFF)
 +option(RT64_SCISSOR_INSIDE_FRAMEBUFFER "Count an extended scissor reaching past the framebuffer's left or right edge only to that edge in the area a framebuffer pair drew in, so that what covers the frame's whole width (a projection RT64 keeps at its aspect, a fill it widens) is the same on a frame that draws under one (always on with Emscripten)" OFF)
 +option(RT64_STRETCH_CPU_CHANGES "Stretch what the CPU writes into a framebuffer RT64 draws wider than its 4:3 (Aspect Ratio Expand or Manual) across the whole width, not into the 4:3 middle, for a game that draws a full-screen effect from the CPU and writes it squeezed by as much (off with Emscripten too: a game turns it on)" OFF)
 +option(RT64_PARTIAL_SCREEN_PAIRS "Judge a framebuffer pair that draws only part of a framebuffer the VI shows (a view of a split screen the game sends in an RSP task of its own) by the whole screen, so its views and rects are kept at 4:3 in a wide window as they are beside the rest of the screen in one task (always on with Emscripten)" OFF)
 +option(RT64_STRETCH_SCREEN_COVERS "Stretch a call of a few triangles in front of a perspective camera that covers its whole viewport (a plate or a fade a game draws in 3D, sized to the 4:3 screen) across a picture RT64 draws wider than 4:3, as a rect that spans the scissor's width is, so it still covers the picture (always on with Emscripten)" OFF)
++option(RT64_DRAW_PAST_SIDES "Count a triangle drawn wholly beside the scissor, within its width to its left or right, as the column at the scissor's edge in the area a framebuffer pair drew in, so that a pass of only such triangles, which a picture RT64 draws wider than 4:3 shows past 4:3's sides, is still drawn (always on with Emscripten)" OFF)
 +option(RT64_KEEP_THIN_RECTS "Leave a rect one pixel tall or wide as the game drew it when Fix LR with Scissor would stretch it to the scissor's edge, so a game that copies a framebuffer back a row at a time draws no row twice, the second from texels it never loaded (always on with Emscripten)" OFF)
++option(RT64_FIX_LR_SPANNING_RECTS "Let Fix LR with Scissor move a rect's right edge onto the scissor's only when the rect spans the scissor's height, and its bottom edge only when it spans the scissor's width, as a rect a pixel short of filling the screen does, so a small rect that ends a pixel above or left of the scissor's edge (a glyph of a HUD at the scissor's bottom) is drawn as the game drew it, not a row or column longer from texels past its own (always on with Emscripten)" OFF)
 +option(RT64_HASH_FILLED_FRAMEBUFFERS "Without Render to RAM, take a framebuffer a display list filled across its whole width and height to hold what RDRAM holds when the list ends, so the screen's check of RAM puts over the picture only what the CPU writes after the fill, not what it wrote before that the fill covered on the console (a game's scratch in its spare framebuffer) (always on with Emscripten)" OFF)
 +option(RT64_EXACT_PRIM_DEPTH "Draw a G_ZS_PRIM triangle through a perspective or orthographic projection at exactly its prim depth, by a viewport depth range of no height, not at the vertex shader's z = primDepth * w, which the perspective divide leaves an ulp off on some vertices, so that under a strict depth test only the first of its triangles to cover a pixel draws there, as on the console (always on with Emscripten)" OFF)
-+option(RT64_SKIP_CAMERA_CUTS "Pair nothing across a camera the game gives no matrix group of its own that cut to another shot between two game frames (it turned more than 45 degrees, or its eye jumped more than 8 near plane distances and 4 times its last step, an eye the game leaves at the origin read from what the world matrices moved by), nor anything its scene draws, so the frames between draw the new shot as it is, not the world halfway between two places (always on with Emscripten)" OFF)
++option(RT64_COPLANAR_OVERLAYS "Draw an opaque call that lays triangles over an earlier opaque call's that wrote depth, from the same corners (a second layer over a surface, triangulated another way), nearer by a render pixel of its depth slope, so the first layer does not show through it in a fine hatch that crawls as the camera moves where their depths differ only by rounding, which the console's own resolution hides (always on with Emscripten)" OFF)
++option(RT64_SKIP_CAMERA_CUTS "Pair nothing across a camera the game gives no matrix group of its own (with RT64_PAIR_SCENES_BY_ID, one in a group of its own too) that cut to another shot between two game frames (it turned more than 45 degrees, or its eye jumped more than 8 near plane distances and 4 times its last step, an eye the game leaves at the origin read from what the world matrices moved by), nor anything its scene draws, so the frames between draw the new shot as it is, not the world halfway between two places (always on with Emscripten)" OFF)
++option(RT64_PAIR_SCENES_BY_ID "Pair a scene of the game frame before with one of this frame only when the matrix groups of their first projections have the same ID, a group with no ID of its own (G_EX_ID_AUTO, G_EX_ID_IGNORE) only with another such, so that a game that loads a projection of its own for each object it draws (each racer of a race) and gives each its own group pairs each with its own, not with whichever other camera differs least from it, which in the frames between drew the object at another's place or not at all (always on with Emscripten)" OFF)
 +option(RT64_MOVE_UNPAIRED_WITH_CAMERA "Draw a transform the game frame before has no pair for as holding still in the world in the frames between, moved back from its matrix by the step that most of its scene's paired transforms agree on, so that in a game that puts its camera in each object's matrix an object it draws with another call as it nears, or that comes into view, moves with its neighbours instead of standing at its own place in the frames between, with the gaps between them open; nothing is moved where that step is more than 4 times the frame before's, a cut too small for RT64_SKIP_CAMERA_CUTS (always on with Emscripten)" OFF)
 +option(RT64_DRAW_LINES "Draw the line microcode's lines (G_LINE3D, L3DEX2's and F3DEX2's opcode for it), which RT64 leaves out, as quads 1.5 pixels wide and half a pixel more for each step of their width between their ends' places on the screen, as the RSP draws them: Mario Party 3's fishing line in Hand Line and Sinker and the rings round M.P.I.Q.'s mushroom stalks. Off unless a game turns it on, on the desktop and with Emscripten alike" OFF)
 +option(RT64_FILTER_BY_ALPHA "Filter a texture's colour weighted by its texels' alpha where the alpha decides the coverage or the alpha compare (CVG_X_ALPHA, G_AC_THRESHOLD, G_AC_DITHER), so a sprite's edge takes no colour from the texels around it that it leaves out (a palette's transparent green), which a picture drawn at a higher resolution than the console's, and RT64's coverage without the console's edge blend, show as a line round it. Off unless a game turns it on, on the desktop and with Emscripten alike" OFF)
++option(RT64_RDP_DECAL_TOLERANCE "Pass a decal's pixel (ZMODE_DEC) within the RDP's depth tolerance of the surface under it, 2 to 4 times the depth's slope a native pixel (1 to 2 at the far eighth of the depth range), not 1 time as upstream, so a shadow a game puts a little above the ground draws on it as on the console. Off unless a game turns it on, on the desktop and with Emscripten alike" OFF)
 +option(RT64_SKIP_PLACE_SWAPS "Never pair a transform with one of the game frame before at another place when both frames drew something at both places, nor one whose vertices are others than its pair's when that one's held still or had just come, so that a model the game draws at many places, in another order or with another call each frame, is not interpolated from one of its places to another, nor a block of a level that came into view from one that left it (always on with Emscripten)" OFF)
 +option(RT64_INTERPOLATE_RECT_SCROLLS "Pair a texrect with one of the game frame before that drew the same place with the same textures, and when its texture only scrolled inside it, by less than a quarter of what it spans, slide the texture there in the frames between, as a scroll on a 3D draw is; one with none there pairs with the nearest that drew the same textures at the same size less than its longer side away, and is drawn between where it stood and where it is, so that a background the game draws as 2D strips, scrolls as the camera turns and moves as it pitches (a horizon panorama) moves on every frame with the world in front of it, not a step a game frame (always on with Emscripten)" OFF)
 +option(RT64_INTERPOLATE_SCREEN_VERTICES "Draw a screen position a game writes into a vertex itself (G_MODIFYVTX's XYSCREEN) between the game frame before's and its own in the frames between, paired in the order the game wrote them through each projection, so that a game that projects its own geometry (a pin's flagstick) moves on every frame with the world drawn around it, not a step a game frame (always on with Emscripten)" OFF)
 +option(RT64_TILE_COPY_TMEM_FALLBACK "Sample the texture a tile loaded into TMEM when the texcoords of the call that uses it reach past the framebuffer tile copy found for it, not an empty texture: a tile loaded from a framebuffer whose rows were drawn only in part in the list before draws black where it should draw what RAM holds (always on with Emscripten)" OFF)
 +option(RT64_REJ_WITHOUT_NEAR_CLIP "Draw what a Rej microcode (F3DLX2.Rej, F3DEX2.Rej...) sends past the near plane as a NoN one does, its depth clamped, not discard it: a Rej microcode rejects instead of clipping, and its reject box has a far plane but no near one, so the console draws it (always on with Emscripten)" OFF)
 +option(RT64_SUBPIXEL_TEXRECTS "Draw a texrect that samples a texture in 1 or 2 cycle mode at the corners the game gave it, to a quarter pixel, with its texture starting at its top, not on the whole pixels its corners round up to with its texture a row further on when its top is not on one, so that a sprite a game places by fractions of a pixel moves smoothly at a high resolution, as a triangle does (off with Emscripten too: a game turns it on)" OFF)
++option(RT64_RECT_OWN_PIXEL_GRID "Step a texrect's texture a native pixel at a time from the rect's own left and top edges, each native pixel as wide as the rect is drawn, not on the screen's grid of native pixels as wide as they are tall, so that a rect drawn stretched (one that spans the scissor's width in a picture RT64 draws wider than 4:3) or off that grid samples no texel before its first, which a wrapped tile reads from its other side: a line at each tile's left edge (always on with Emscripten)" OFF)
++option(RT64_UPSCALED_RECT_LAST_TEXEL "Keep a texrect drawn upscaled (Upscale 2D: a scaled one under Scaled Only, every one under All) to the texels the RDP samples, from its first pixel's to its last's, so that the part of its last native pixel drawn at a high resolution doesn't step on into the texels the rect's texcoords reach past its last pixel's: a game that shrinks a picture by stepping a rect over more texels a pixel reaches the next picture on its texture page there, a line along the rect's right or bottom edge (always on with Emscripten)" OFF)
 +option(RT64_EXPAND_SCREEN_VERTICES "Scale the screen x a game writes into a vertex itself (G_MODIFYVTX's XYSCREEN) toward its viewport's centre as its projection's x is scaled for a picture RT64 draws wider than 4:3 (Aspect Ratio Expand), so that a game that projects its own geometry draws it where its projected models and its 2D are, not stretched across the picture (always on with Emscripten)" OFF)
  
  if (NOT ${RT64_STATIC})
      set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-@@ -65,13 +92,37 @@ else()
+@@ -65,13 +100,37 @@ else()
      endif()
  endif()
  
@@ -76,7 +84,7 @@ index 448c9b3..ff453c9 100644
  add_subdirectory(src/contrib/zstd/build/cmake)
  
  if (CMAKE_SYSTEM_NAME MATCHES "Linux" AND RT64_SDL_WINDOW_VULKAN)
-@@ -104,6 +155,25 @@ set(ANDROID_ABI arm64-v8a)
+@@ -104,6 +163,41 @@ set(ANDROID_ABI arm64-v8a)
  
  # For DXC
  set (DXC_COMMON_OPTS "-I${PROJECT_SOURCE_DIR}/src")
@@ -95,14 +103,30 @@ index 448c9b3..ff453c9 100644
 +if (RT64_FLIPPED_RECT_HIGH_RES OR RT64_WGSL)
 +    list(APPEND DXC_COMMON_OPTS "-D" "FLIPPED_RECT_HIGH_RES")
 +endif()
++# A texrect's texture stepped a native pixel at a time from its own edges (RasterPS.hlsl), with the step and the edges
++# the renderer gives it in the draw's RenderIndices (rt64_render_indices.h).
++if (RT64_RECT_OWN_PIXEL_GRID OR RT64_WGSL)
++    set (RT64_RECT_OWN_PIXEL_GRID ON)
++    list(APPEND DXC_COMMON_OPTS "-D" "RECT_OWN_PIXEL_GRID")
++endif()
++# An upscaled texrect kept to the texels the RDP samples (RasterPS.hlsl), with the box the renderer gives it in the
++# draw's RenderIndices (rt64_render_indices.h).
++if (RT64_UPSCALED_RECT_LAST_TEXEL OR RT64_WGSL)
++    set (RT64_UPSCALED_RECT_LAST_TEXEL ON)
++    list(APPEND DXC_COMMON_OPTS "-D" "UPSCALED_RECT_LAST_TEXEL")
++endif()
 +# A texture's colour filtered by its texels' alpha where the alpha decides the coverage (TextureSampler.hlsli).
 +if (RT64_FILTER_BY_ALPHA)
 +    list(APPEND DXC_COMMON_OPTS "-D" "FILTER_BY_ALPHA")
 +endif()
++# A decal passed within the RDP's depth tolerance (RasterPS.hlsl).
++if (RT64_RDP_DECAL_TOLERANCE)
++    list(APPEND DXC_COMMON_OPTS "-D" "RDP_DECAL_TOLERANCE")
++endif()
  set (DXC_DXIL_OPTS "-Wno-ignored-attributes")
  set (DXC_SPV_OPTS "-spirv" "-fspv-target-env=vulkan1.0" "-fvk-use-dx-layout")
  set (DXC_LB_OPTS "${DXC_COMMON_OPTS}" "-D" "LIBRARY" "-T" "lib_6_3")
-@@ -113,10 +183,25 @@ set (DXC_CS_OPTS "${DXC_COMMON_OPTS}" "-E" "CSMain" "-T cs_6_3")
+@@ -113,10 +207,25 @@ set (DXC_CS_OPTS "${DXC_COMMON_OPTS}" "-E" "CSMain" "-T cs_6_3")
  set (DXC_GS_OPTS "${DXC_COMMON_OPTS}" "-E" "GSMain" "-T gs_6_3")
  set (DXC_RT_OPTS "${DXC_COMMON_OPTS}" "-D" "RT_SHADER" "-T" "lib_6_3" "-fspv-target-env=vulkan1.1spirv1.4" "-fspv-extension=SPV_KHR_ray_tracing" "-fspv-extension=SPV_EXT_descriptor_indexing")
  
@@ -131,7 +155,7 @@ index 448c9b3..ff453c9 100644
      add_custom_command(OUTPUT ${OUTNAME}.spirv.c
          COMMAND file_to_c ${OUTNAME}.spv ${TARGET_NAME}BlobSPIRV ${OUTNAME}.spirv.c ${OUTNAME}.spirv.h
          DEPENDS ${OUTNAME}.spv file_to_c
-@@ -124,10 +209,20 @@ function(build_shader_spirv_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
+@@ -124,10 +233,20 @@ function(build_shader_spirv_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
      target_sources(${TARGETOBJ} PRIVATE ${OUTNAME}.spirv.c)
  endfunction()
  
@@ -155,7 +179,7 @@ index 448c9b3..ff453c9 100644
      add_custom_command(OUTPUT ${OUTNAME}.dxil.c
          COMMAND file_to_c ${OUTNAME}.dxil ${TARGET_NAME}BlobDXIL ${OUTNAME}.dxil.c ${OUTNAME}.dxil.h
          DEPENDS ${OUTNAME}.dxil file_to_c
-@@ -136,9 +231,7 @@ function(build_shader_dxil_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
+@@ -136,9 +255,7 @@ function(build_shader_dxil_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
  endfunction()
  
  function(build_shader_msl_impl TARGETOBJ FILENAME TARGET_NAME OUTNAME)
@@ -166,7 +190,7 @@ index 448c9b3..ff453c9 100644
      add_custom_command(OUTPUT ${OUTNAME}.metal
              COMMAND spirv_cross_msl ${OUTNAME}.spv ${OUTNAME}.metal
              DEPENDS ${OUTNAME}.spv spirv_cross_msl)
-@@ -170,6 +263,10 @@ function(build_shader TARGETOBJ SHADERNAME OPTIONS)
+@@ -170,6 +287,10 @@ function(build_shader TARGETOBJ SHADERNAME OPTIONS)
      cmake_path(GET OUTNAME STEM TARGET_NAME)
      cmake_path(GET OUTNAME PARENT_PATH OUTPUT_DIR)
      file(MAKE_DIRECTORY ${OUTPUT_DIR})
@@ -177,7 +201,7 @@ index 448c9b3..ff453c9 100644
      # Compile DXIL shader binaries if building on Windows
      if (WIN32)
          build_shader_dxil_impl(${TARGETOBJ} ${FILENAME} ${TARGET_NAME} ${OUTNAME} ${OPTIONS} ${EXTRA_ARGS})
-@@ -215,6 +312,10 @@ function(build_shader_spirv TARGETOBJ SHADERNAME OPTIONS)
+@@ -215,6 +336,10 @@ function(build_shader_spirv TARGETOBJ SHADERNAME OPTIONS)
      cmake_path(GET OUTNAME STEM TARGET_NAME)
      cmake_path(GET OUTNAME PARENT_PATH OUTPUT_DIR)
      file(MAKE_DIRECTORY ${OUTPUT_DIR})
@@ -188,7 +212,7 @@ index 448c9b3..ff453c9 100644
      build_shader_spirv_impl(${TARGETOBJ} ${FILENAME} ${TARGET_NAME} ${OUTNAME} ${OPTIONS} ${EXTRA_ARGS})
  endfunction()
  
-@@ -289,6 +390,11 @@ if (WIN32)
+@@ -289,6 +414,11 @@ if (WIN32)
      set(SDL2_INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/src/contrib/mupen64plus-win32-deps/SDL2-2.26.3/include")
      set(SDL2_LIBRARIES "SDL2" "SDL2main")
      link_directories("${PROJECT_SOURCE_DIR}/src/contrib/mupen64plus-win32-deps/SDL2-2.26.3/lib/x64")
@@ -200,7 +224,7 @@ index 448c9b3..ff453c9 100644
  else()
      find_package(SDL2 REQUIRED)
  endif()
-@@ -347,6 +453,7 @@ set (SOURCES
+@@ -347,6 +477,7 @@ set (SOURCES
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_color_converter.cpp"
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_command_warning.cpp"
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_draw_call.cpp"
@@ -208,7 +232,7 @@ index 448c9b3..ff453c9 100644
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_framebuffer.cpp"
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_framebuffer_changes.cpp"
      "${PROJECT_SOURCE_DIR}/src/hle/rt64_framebuffer_manager.cpp"
-@@ -439,9 +546,88 @@ endif()
+@@ -439,9 +570,109 @@ endif()
  set_target_properties(rt64 PROPERTIES OUTPUT_NAME "rt64")
  set_target_properties(rt64 PROPERTIES PREFIX "")
  
@@ -234,6 +258,9 @@ index 448c9b3..ff453c9 100644
 +if (RT64_INTERPOLATE_CAMERA_EYE OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_INTERPOLATE_CAMERA_EYE=1)
 +endif()
++if (RT64_SLERP_CAMERA_ROTATION)
++    target_compile_definitions(rt64 PRIVATE RT64_SLERP_CAMERA_ROTATION=1)
++endif()
 +if (RT64_SKIP_COLLAPSED_MATCHES OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_SKIP_COLLAPSED_MATCHES=1)
 +endif()
@@ -249,8 +276,14 @@ index 448c9b3..ff453c9 100644
 +if (RT64_STRETCH_SCREEN_COVERS OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_STRETCH_SCREEN_COVERS=1)
 +endif()
++if (RT64_DRAW_PAST_SIDES OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_DRAW_PAST_SIDES=1)
++endif()
 +if (RT64_KEEP_THIN_RECTS OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_KEEP_THIN_RECTS=1)
++endif()
++if (RT64_FIX_LR_SPANNING_RECTS OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_FIX_LR_SPANNING_RECTS=1)
 +endif()
 +if (RT64_HASH_FILLED_FRAMEBUFFERS OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_HASH_FILLED_FRAMEBUFFERS=1)
@@ -258,8 +291,14 @@ index 448c9b3..ff453c9 100644
 +if (RT64_EXACT_PRIM_DEPTH OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_EXACT_PRIM_DEPTH=1)
 +endif()
++if (RT64_COPLANAR_OVERLAYS OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_COPLANAR_OVERLAYS=1)
++endif()
 +if (RT64_SKIP_CAMERA_CUTS OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_SKIP_CAMERA_CUTS=1)
++endif()
++if (RT64_PAIR_SCENES_BY_ID OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_PAIR_SCENES_BY_ID=1)
 +endif()
 +if (RT64_SKIP_PLACE_SWAPS OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_SKIP_PLACE_SWAPS=1)
@@ -282,6 +321,12 @@ index 448c9b3..ff453c9 100644
 +if (RT64_SUBPIXEL_TEXRECTS)
 +    target_compile_definitions(rt64 PRIVATE RT64_SUBPIXEL_TEXRECTS=1)
 +endif()
++if (RT64_RECT_OWN_PIXEL_GRID OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_RECT_OWN_PIXEL_GRID=1)
++endif()
++if (RT64_UPSCALED_RECT_LAST_TEXEL OR RT64_WGSL)
++    target_compile_definitions(rt64 PRIVATE RT64_UPSCALED_RECT_LAST_TEXEL=1)
++endif()
 +if (RT64_TILE_COPY_TMEM_FALLBACK OR RT64_WGSL)
 +    target_compile_definitions(rt64 PRIVATE RT64_TILE_COPY_TMEM_FALLBACK=1)
 +endif()
@@ -298,7 +343,7 @@ index 448c9b3..ff453c9 100644
  target_link_libraries(rt64 libzstd_static)
  target_link_libraries(rt64 plume)
  
-@@ -504,11 +690,147 @@ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/
+@@ -504,11 +735,147 @@ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/
  build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D MULTISAMPLING")
  build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantFlat.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR")
  build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantFlatMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR" "-D MULTISAMPLING")
@@ -994,7 +1039,7 @@ index 3c40137..97ef360 100644
  
      bool Application::loadConfiguration() {
 diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
-index 2c50042..377ad8a 100644
+index 2c50042..2e41531 100644
 --- a/src/hle/rt64_present_queue.cpp
 +++ b/src/hle/rt64_present_queue.cpp
 @@ -7,6 +7,10 @@
@@ -1180,19 +1225,26 @@ index 2c50042..377ad8a 100644
                      renderParams.device = ext.device;
                      renderParams.commandList = commandList;
                      renderParams.swapChain = ext.swapChain;
-@@ -358,6 +435,11 @@ namespace RT64 {
+@@ -358,6 +435,18 @@ namespace RT64 {
                      drawHook(commandList, swapChainFramebuffer);
                  }
  
 +                // RT64_FRAME_DUMP: the frame shown, read back for a test (rt64_frame_dump.h).
 +                if (FrameDump *frameDump = FrameDump::get()) {
-+                    frameDump->readback(renderParams, present.presentId, uint32_t(i), uint32_t(framesToPresent), frameCounters.workloadId);
++                    // The color image's address of the framebuffer colorTarget holds: the one its key named for the game's
++                    // own frame (the framebuffer the present took, or the VI's origin where RDRAM is shown), and the
++                    // interpolation target's for a frame between, whose kept targets are named by the first they held.
++                    const bool between = (framesToPresent > 1) && (usingMSAA || (i > 0));
++                    const uint32_t shownAddress = (colorTarget == nullptr) ? 0 :
++                        (between ? frameCounters.interpolationAddress : colorTarget->addressForName);
++                    frameDump->readback(renderParams, present.presentId, uint32_t(i), uint32_t(framesToPresent), frameCounters.workloadId,
++                        shownAddress);
 +                }
 +
                  {
                      const std::scoped_lock lock(inspectorMutex);
                      if (inspector != nullptr) {
-@@ -374,6 +456,7 @@ namespace RT64 {
+@@ -374,6 +463,7 @@ namespace RT64 {
                  }
              }
  
@@ -1200,7 +1252,7 @@ index 2c50042..377ad8a 100644
              if (lockedWorkloadMutex) {
                  ext.sharedResources->workloadMutex.unlock();
                  lockedWorkloadMutex = false;
-@@ -383,6 +466,7 @@ namespace RT64 {
+@@ -383,6 +473,7 @@ namespace RT64 {
                  {
                      std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
                      frameCounters.presented = frameCountersNextPresented;
@@ -1208,7 +1260,7 @@ index 2c50042..377ad8a 100644
                  }
  
                  ext.sharedResources->interpolatedCondition.notify_all();
-@@ -396,16 +480,55 @@ namespace RT64 {
+@@ -396,16 +487,55 @@ namespace RT64 {
              if (presentFrame && swapChainValid) {
                  // Wait until the approximate time the next present should be at the current intended rate.
                  if ((presentTimestamp != Timestamp()) && (targetRate > 0) && (targetRate > viOriginalRate)) {
@@ -1264,7 +1316,7 @@ index 2c50042..377ad8a 100644
                  swapChainValid = ext.swapChain->present(swapChainIndex, &waitSemaphore, 1);
                  if (presentProfileMark != nullptr) presentProfileMark(0);
                  presentProfiler.logAndRestart();
-@@ -434,11 +557,24 @@ namespace RT64 {
+@@ -434,11 +564,24 @@ namespace RT64 {
              // Rush 2 recomp: at a variable refresh rate the workload queue waits for this before it draws the next frame.
              {
                  std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
@@ -1290,7 +1342,7 @@ index 2c50042..377ad8a 100644
      }
  
      void PresentQueue::skipInterpolation() {
-@@ -446,12 +582,211 @@ namespace RT64 {
+@@ -446,12 +589,211 @@ namespace RT64 {
              std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
              InterpolatedFrameCounters &frameCounters = ext.sharedResources->interpolatedFrames[ext.sharedResources->interpolatedFramesIndex];
              frameCounters.presented = frameCounters.count;
@@ -1503,7 +1555,7 @@ index 2c50042..377ad8a 100644
      void PresentQueue::notifyPresentId(const Present &present) {
          {
              std::scoped_lock<std::mutex> cursorLock(presentIdMutex);
-@@ -482,14 +817,17 @@ namespace RT64 {
+@@ -482,14 +824,17 @@ namespace RT64 {
  
          int processCursor = -1;
          bool skipPresent = false;
@@ -1521,7 +1573,7 @@ index 2c50042..377ad8a 100644
                  cursorCondition.wait(cursorLock, [&]() {
                      return (writeCursor != threadCursor) || !presentThreadRunning;
                  });
-@@ -497,7 +835,23 @@ namespace RT64 {
+@@ -497,7 +842,23 @@ namespace RT64 {
                  if (presentThreadRunning) {
                      processCursor = threadCursor;
                      threadCursor = (threadCursor + 1) % presents.size();
@@ -1546,7 +1598,7 @@ index 2c50042..377ad8a 100644
                  }
              }
  
-@@ -545,15 +899,49 @@ namespace RT64 {
+@@ -545,15 +906,49 @@ namespace RT64 {
                      }
                  }
  
@@ -1599,7 +1651,7 @@ index 2c50042..377ad8a 100644
                      skipInterpolation();
                      notifyPresentId(present);
 diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
-index b772e9e..8d22f89 100644
+index b772e9e..cfbd268 100644
 --- a/src/hle/rt64_rsp.cpp
 +++ b/src/hle/rt64_rsp.cpp
 @@ -1290,9 +1290,92 @@ namespace RT64 {
@@ -1697,7 +1749,7 @@ index b772e9e..8d22f89 100644
              const hlslpp::float3 U = posScreen[globalIndices[1]] - posScreen[globalIndices[0]];
              const hlslpp::float3 V = posScreen[globalIndices[2]] - posScreen[globalIndices[0]];
              const hlslpp::float3 N = hlslpp::cross(V, U);
-@@ -1300,16 +1383,41 @@ namespace RT64 {
+@@ -1300,17 +1383,64 @@ namespace RT64 {
          }
  
          const FixedRect &scissorRect = state->rdp->scissorRectStack[state->rdp->scissorStackSize - 1];
@@ -1745,10 +1797,33 @@ index b772e9e..8d22f89 100644
 +                drawRect.uly = std::min(drawRect.uly, int32_t(y * 4.0f));
 +                drawRect.lrx = std::max(drawRect.lrx, int32_t(hlslpp::ceil(hlslpp::float1(x)).x * 4.0f));
 +                drawRect.lry = std::max(drawRect.lry, int32_t(hlslpp::ceil(hlslpp::float1(y)).x * 4.0f));
++            }
++#       if RT64_DRAW_PAST_SIDES
++            // RT64_DRAW_PAST_SIDES: a triangle wholly beside the scissor, left or right of it within its own width and
++            // across its rows, counts as the column at the scissor's edge nearest it. The box is the game's 4:3 one,
++            // and a picture RT64 draws wider (Aspect Ratio Expand) shows such a triangle past 4:3's side, but a pass
++            // made only of them had an empty drawColorRect and wasn't drawn: Mario Party 2's runners leaving a board's
++            // opening parade, drawn in an RSP task of their own with their shadows in another, vanished one by one
++            // as each passed wholly out of 4:3, short of the window's edge, and left their shadows running on.
++            if (!unprojectable) {
++                const FixedRect inside = viewportStack[viewportStackSize - 1].rect(clipRatios.data()).intersection(scissorRect);
++                const int32_t insideWidth = inside.lrx - inside.ulx;
++                if (!inside.isNull() && (insideWidth > 0) && (drawRect.uly < inside.lry) && (drawRect.lry > inside.uly)) {
++                    if ((drawRect.lrx <= inside.ulx) && (drawRect.lrx > (inside.ulx - insideWidth))) {
++                        drawRect.ulx = inside.ulx;
++                        drawRect.lrx = inside.ulx + 4;
++                    }
++                    else if ((drawRect.ulx >= inside.lrx) && (drawRect.ulx < (inside.lrx + insideWidth))) {
++                        drawRect.ulx = inside.lrx - 4;
++                        drawRect.lrx = inside.lrx;
++                    }
++                }
              }
++#       endif
  
              drawRect = scissorRect.intersection(drawRect);
-@@ -1461,7 +1569,16 @@ namespace RT64 {
+             if (!drawRect.isNull()) {
+@@ -1461,7 +1591,16 @@ namespace RT64 {
      }
  
      void RSP::setGBI(GBI *gbi) {
@@ -1765,7 +1840,7 @@ index b772e9e..8d22f89 100644
          cullBothMask = gbi->constants[F3DENUM::G_CULL_BOTH];
          cullFrontMask = gbi->constants[F3DENUM::G_CULL_FRONT];
          projMask = gbi->constants[F3DENUM::G_MTX_PROJECTION];
-@@ -1476,4 +1593,117 @@ namespace RT64 {
+@@ -1476,4 +1615,117 @@ namespace RT64 {
              this->NoN = NoN;
          }
      }
@@ -1884,7 +1959,7 @@ index b772e9e..8d22f89 100644
 +#endif
  };
 diff --git a/src/hle/rt64_shared_queue_resources.h b/src/hle/rt64_shared_queue_resources.h
-index 904b1af..970a96a 100644
+index 904b1af..9b20d2c 100644
 --- a/src/hle/rt64_shared_queue_resources.h
 +++ b/src/hle/rt64_shared_queue_resources.h
 @@ -12,6 +12,7 @@
@@ -1895,7 +1970,7 @@ index 904b1af..970a96a 100644
  
  #if RT_ENABLED
  #   include "render/rt64_raytracing_resources.h"
-@@ -23,8 +24,29 @@ namespace RT64 {
+@@ -23,8 +24,31 @@ namespace RT64 {
          uint32_t available = 0;
          uint32_t count = 0;
          // Rush 2 recomp: how many of the frames have reached the display (variable refresh rate).
@@ -1920,13 +1995,15 @@ index 904b1af..970a96a 100644
 +        // Mario Golf's menus, now and then as a frame ran late, showed a character with a forearm gone for one frame, or
 +        // an arm where the next pose put it. Unlike presented, which a dropped present sets too (skipInterpolation()).
 +        bool shown = false;
-+        // RT64_FRAME_DUMP: the last workload's id of the game frame these counters' frames were drawn from, for its
-+        // presents.tsv (rt64_frame_dump.h).
++        // RT64_FRAME_DUMP: the last workload's id of the game frame these counters' frames were drawn from, and the color
++        // image's address of their interpolation target, the framebuffer each frame between holds, for its presents.tsv
++        // (rt64_frame_dump.h).
 +        uint64_t workloadId = 0;
++        uint32_t interpolationAddress = 0;
      };
  
      struct SharedQueueResources {
-@@ -34,6 +56,8 @@ namespace RT64 {
+@@ -34,6 +58,8 @@ namespace RT64 {
          uint32_t swapChainRate = 0;
          hlslpp::float2 resolutionScale = 1.0f;
          uint32_t targetRate = 0;
@@ -1935,7 +2012,7 @@ index 904b1af..970a96a 100644
          UserConfiguration userConfig;
          EnhancementConfiguration enhancementConfig;
          EmulatorConfiguration emulatorConfig;
-@@ -52,6 +76,9 @@ namespace RT64 {
+@@ -52,6 +78,9 @@ namespace RT64 {
          // Workload to present state.
          uint32_t viOriginalRate = 0;
          std::vector<uint32_t> colorImageAddressVector;
@@ -1945,7 +2022,7 @@ index 904b1af..970a96a 100644
          std::unordered_set<uint32_t> colorImageAddressSet;
          std::vector<std::unique_ptr<RenderTarget>> interpolatedColorTargets;
          InterpolatedFrameCounters interpolatedFrames[2];
-@@ -59,6 +86,57 @@ namespace RT64 {
+@@ -59,6 +88,57 @@ namespace RT64 {
          std::mutex interpolatedMutex;
          std::condition_variable interpolatedCondition;
          std::mutex workloadMutex;
@@ -2003,7 +2080,7 @@ index 904b1af..970a96a 100644
  
          void setSwapChainSize(uint32_t width, uint32_t height) {
              std::scoped_lock<std::mutex> configurationLock(configurationMutex);
-@@ -71,7 +149,7 @@ namespace RT64 {
+@@ -71,7 +151,7 @@ namespace RT64 {
  
          void setSwapChainRate(uint32_t rate) {
              std::scoped_lock<std::mutex> configurationLock(configurationMutex);
@@ -2013,7 +2090,7 @@ index 904b1af..970a96a 100644
  
          void setUserConfig(const UserConfiguration &newUserConfig, bool discardFBs) {
 diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index ba91669..f66a560 100644
+index ba91669..cbeb6fd 100644
 --- a/src/hle/rt64_workload_queue.cpp
 +++ b/src/hle/rt64_workload_queue.cpp
 @@ -9,6 +9,13 @@
@@ -2908,7 +2985,7 @@ index ba91669..f66a560 100644
                      ext.sharedResources->interpolatedFramesIndex = ext.sharedResources->interpolatedFramesIndex ^ 1;
                      lastPresentId = workload.presentId;
                  }
-@@ -1246,18 +1713,41 @@ namespace RT64 {
+@@ -1246,18 +1713,42 @@ namespace RT64 {
                  }
  
                  InterpolatedFrameCounters &curFrameCounters = ext.sharedResources->interpolatedFrames[ext.sharedResources->interpolatedFramesIndex];
@@ -2927,6 +3004,7 @@ index ba91669..f66a560 100644
 +                curFrameCounters.displayed = 0;
                  curFrameCounters.count = displayFrames;
 +                curFrameCounters.workloadId = lastWorkload.workloadId;
++                curFrameCounters.interpolationAddress = interpolationTargetKey.address;
 +#           if RT64_GAME_FRAME_WORKLOADS
 +                curInterpolatedLock.unlock();
 +#           endif
@@ -2951,7 +3029,7 @@ index ba91669..f66a560 100644
                      uint32_t previousSize = uint32_t(interpolatedTargets.size());
                      interpolatedTargets.resize(requiredFrames);
                      for (uint32_t i = previousSize; i < requiredFrames; i++) {
-@@ -1265,7 +1755,7 @@ namespace RT64 {
+@@ -1265,7 +1756,7 @@ namespace RT64 {
                      }
                  }
                  
@@ -2960,7 +3038,7 @@ index ba91669..f66a560 100644
                  const int64_t setupTimeMicro = workloadTimer.elapsedMicroseconds();
                  const int64_t adjustedTimeWindowMicro = originalTimeMicro - setupTimeMicro;
                  const int64_t maxTimePerFrameMicro = adjustedTimeWindowMicro / displayFrames;
-@@ -1273,6 +1763,27 @@ namespace RT64 {
+@@ -1273,6 +1764,27 @@ namespace RT64 {
                  bool skipWorkloadNow = false;
                  uint32_t targetIndex = 0;
                  uint32_t framesRendered = 0;
@@ -2988,7 +3066,7 @@ index ba91669..f66a560 100644
                  int64_t renderTimeTotalMicro = 0;
                  bool variableLastFrame = false;
                  for (uint32_t frame = 0; (frame < displayFrames) && !skipWorkloadNow; frame++) {
-@@ -1282,7 +1793,7 @@ namespace RT64 {
+@@ -1282,7 +1794,7 @@ namespace RT64 {
                          const int64_t expectedTimeMicro = frame * maxTimePerFrameMicro;
                          const int64_t measuredFrameMicro = renderTimeTotalMicro / framesRendered;
                          if ((currentTimeMicro > expectedTimeMicro) || ((currentTimeMicro + measuredFrameMicro) > adjustedTimeWindowMicro)) {
@@ -2997,7 +3075,7 @@ index ba91669..f66a560 100644
                              skippedFrames = true;
                              continue;
                          }
-@@ -1299,7 +1810,7 @@ namespace RT64 {
+@@ -1299,7 +1811,7 @@ namespace RT64 {
                              if (useDifferentCounters && (variableLastSubmitted > 0)) {
                                  std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
                                  interpolatedCondition.wait_until(interpolatedLock, Timer::current() + frameTime, [&]() {
@@ -3006,7 +3084,7 @@ index ba91669..f66a560 100644
                                  });
                              }
                          }
-@@ -1309,7 +1820,7 @@ namespace RT64 {
+@@ -1309,7 +1821,7 @@ namespace RT64 {
                              if (!pastEnd) {
                                  std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
                                  interpolatedCondition.wait_until(interpolatedLock, frameEnd, [&]() {
@@ -3015,7 +3093,7 @@ index ba91669..f66a560 100644
                                  });
  
                                  pastEnd = Timer::current() >= frameEnd;
-@@ -1322,7 +1833,15 @@ namespace RT64 {
+@@ -1322,7 +1834,15 @@ namespace RT64 {
                                  {
                                      std::unique_lock<std::mutex> cursorLock(cursorMutex);
                                      nextQueued = cursorCondition.wait_until(cursorLock, frameEnd + frameTime / 2, [&]() {
@@ -3031,7 +3109,7 @@ index ba91669..f66a560 100644
                                      });
                                  }
  
-@@ -1335,7 +1854,7 @@ namespace RT64 {
+@@ -1335,7 +1855,7 @@ namespace RT64 {
  
                                  std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
                                  interpolatedCondition.wait_until(interpolatedLock, Timer::current() + frameTime, [&]() {
@@ -3040,7 +3118,7 @@ index ba91669..f66a560 100644
                                  });
                              }
                          }
-@@ -1360,22 +1879,55 @@ namespace RT64 {
+@@ -1360,22 +1880,55 @@ namespace RT64 {
                      }
                      else if (generateInterpolatedFrames) {
                          prevFrameWeight = std::clamp((workloadConfig.targetRate + displayTicks - logicalTicks) / float(workloadConfig.targetRate), 0.0f, 1.0f);
@@ -3102,7 +3180,7 @@ index ba91669..f66a560 100644
                                  });
                              }
  
-@@ -1383,7 +1935,7 @@ namespace RT64 {
+@@ -1383,7 +1936,7 @@ namespace RT64 {
                          }
                      }
                      else if (workload.paused) {
@@ -3111,7 +3189,7 @@ index ba91669..f66a560 100644
                          prevFrameWeight = 1.0f - curFrameWeight;
                      }
                      else {
-@@ -1393,8 +1945,13 @@ namespace RT64 {
+@@ -1393,8 +1946,13 @@ namespace RT64 {
  
                      const bool uploadExtras = (frame == 0) && workloadConfig.raytracingEnabled;
                      if (uploadExtras) {
@@ -3127,7 +3205,7 @@ index ba91669..f66a560 100644
                      }
  
                      // Rush 2 recomp: a pipelined frame takes the command list, fence and query pool of the frame two
-@@ -1449,8 +2006,8 @@ namespace RT64 {
+@@ -1449,8 +2007,8 @@ namespace RT64 {
                      }
  
                      int64_t renderTimeMicro = workloadTimer.elapsedMicroseconds();
@@ -3138,7 +3216,7 @@ index ba91669..f66a560 100644
  
                      // Add total time the frame took to render.
                      renderTimeTotalMicro += workloadTimer.elapsedMicroseconds() - renderTimeMicro;
-@@ -1464,15 +2021,14 @@ namespace RT64 {
+@@ -1464,15 +2022,14 @@ namespace RT64 {
  
                      // After one frame is rendered, we indicate the workload has been processed so the present thread can start presenting frames as soon as it can.
                      if ((frame == 0) && !pipelined) {
@@ -3158,7 +3236,7 @@ index ba91669..f66a560 100644
  
                          {
                              std::scoped_lock<std::mutex> managerLock(ext.sharedResources->interpolatedMutex);
-@@ -1482,12 +2038,30 @@ namespace RT64 {
+@@ -1482,12 +2039,30 @@ namespace RT64 {
  
                          // Add the amount of display ticks that correspond to the remaining frames.
                          if (skipWorkloadNow) {
@@ -3190,7 +3268,7 @@ index ba91669..f66a560 100644
                      framesRendered++;
  
                      // Nothing comes after the frame that reaches the end of the game frame's time.
-@@ -1517,8 +2091,43 @@ namespace RT64 {
+@@ -1517,8 +2092,43 @@ namespace RT64 {
  
                  threadConfigurationValidate();
  
@@ -3426,7 +3504,7 @@ index 8740ae7..fe8c7f4 100644
          const RenderBuffer *get() const {
              return defaultBuffer.get();
 diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
-index b86d4d2..3166a7d 100644
+index b86d4d2..0898561 100644
 --- a/src/render/rt64_framebuffer_renderer.cpp
 +++ b/src/render/rt64_framebuffer_renderer.cpp
 @@ -17,6 +17,7 @@
@@ -3603,12 +3681,44 @@ index b86d4d2..3166a7d 100644
              worker->commandList->setGraphicsDescriptorSet(depthState ? descRealFbSet : descDummyFbSet, 3);
              worker->commandList->setViewports(framebuffer.viewport);
          };
-@@ -539,12 +607,13 @@ namespace RT64 {
+@@ -539,12 +607,45 @@ namespace RT64 {
              }
          };
  
 +        uint32_t firstInstance = 0;
          auto drawCallTriangles = [&](const InstanceDrawCall &drawCall) {
++#       if RT64_COPLANAR_OVERLAYS
++            // A coplanar overlay's depth range ends its overlay depth short of the one the loop below set, so it draws
++            // that much nearer at the far end and less the nearer the camera (RT64_COPLANAR_OVERLAYS), and that range is
++            // set back after it. A call with layers of its own is drawn a run at a time, each run its own overlay depth.
++            // Here rather than in the loop, whose lines game ports' own patches change.
++            if ((drawCall.type == InstanceDrawCall::Type::IndexedTriangles) && ((drawCall.triangles.overlayDepth > 0.0f) || (drawCall.triangles.overlayRunCount > 0))) {
++                RenderViewport viewport = framebuffer.viewport;
++#           if RT64_EXACT_PRIM_DEPTH
++                if (drawCall.triangles.primDepth >= 0.0f) {
++                    viewport.minDepth = drawCall.triangles.primDepth;
++                    viewport.maxDepth = drawCall.triangles.primDepth;
++                }
++#           endif
++                RenderViewport overlayViewport = viewport;
++                if (drawCall.triangles.overlayRunCount > 0) {
++                    for (uint32_t r = 0; r < drawCall.triangles.overlayRunCount; r++) {
++                        const CoplanarOverlays::Run &run = coplanarRunVector[drawCall.triangles.overlayRunStart + r];
++                        overlayViewport.maxDepth = std::max(viewport.minDepth, viewport.maxDepth - run.overlayDepth);
++                        worker->commandList->setViewports(overlayViewport);
++                        worker->commandList->drawIndexedInstanced(run.faceCount * 3, 1, drawCall.triangles.indexStart + run.indexOffset, 0, firstInstance);
++                    }
++                }
++                else {
++                    overlayViewport.maxDepth = std::max(viewport.minDepth, viewport.maxDepth - drawCall.triangles.overlayDepth);
++                    worker->commandList->setViewports(overlayViewport);
++                    worker->commandList->drawIndexedInstanced(drawCall.triangles.faceCount * 3, 1, drawCall.triangles.indexStart, 0, firstInstance);
++                }
++
++                worker->commandList->setViewports(viewport);
++                return;
++            }
++#       endif
              if (drawCall.type == InstanceDrawCall::Type::IndexedTriangles) {
 -                worker->commandList->drawIndexedInstanced(drawCall.triangles.faceCount * 3, 1, drawCall.triangles.indexStart, 0, 0);
 +                worker->commandList->drawIndexedInstanced(drawCall.triangles.faceCount * 3, 1, drawCall.triangles.indexStart, 0, firstInstance);
@@ -3619,7 +3729,7 @@ index b86d4d2..3166a7d 100644
              }
          };
  
-@@ -1060,13 +1129,14 @@ namespace RT64 {
+@@ -1060,13 +1161,14 @@ namespace RT64 {
              }
  
              // A new pass must be started if decals are required and something wrote to the depth buffer before this call.
@@ -3636,7 +3746,7 @@ index b86d4d2..3166a7d 100644
                  switchToDepthWrite();
              }
  
-@@ -1079,10 +1149,49 @@ namespace RT64 {
+@@ -1079,10 +1181,49 @@ namespace RT64 {
                  worker->commandList->setPipeline(triangles.pipeline);
                  previousPipeline = triangles.pipeline;
              }
@@ -3686,7 +3796,7 @@ index b86d4d2..3166a7d 100644
              worker->commandList->setGraphicsPushConstants(0, &rasterParams);
  
              drawCallTriangles(drawCall);
-@@ -1331,7 +1440,12 @@ namespace RT64 {
+@@ -1331,7 +1472,12 @@ namespace RT64 {
                  const interop::RSPVertexTestZCB &testZCB = drawCall.vertexTestZ;
                  switchToDepthRead();
  
@@ -3699,7 +3809,33 @@ index b86d4d2..3166a7d 100644
                  const auto &rspVertexTestZ = useMSAA ? shaderLibrary->rspVertexTestZMS : shaderLibrary->rspVertexTestZ;
                  worker->commandList->barriers(RenderBarrierStage::COMPUTE, RenderBufferBarrier(testZIndexBuffer, RenderBufferAccess::WRITE));
                  worker->commandList->setPipeline(rspVertexTestZ.pipeline.get());
-@@ -2816,12 +2930,22 @@ namespace RT64 {
+@@ -1345,6 +1491,25 @@ namespace RT64 {
+                 switchToGraphicsPipeline();
+                 break;
+             };
++            case InstanceDrawCall::Type::DepthSave:
++            case InstanceDrawCall::Type::DepthRestore: {
++                // A depth group (gEXPushDepth): copy the depth buffer aside before its first draw, and back after its last.
++                if ((fbStorage->colorTarget == nullptr) || (fbStorage->depthTarget == nullptr)) {
++                    break;
++                }
++
++                if (drawCall.type == InstanceDrawCall::Type::DepthSave) {
++                    fbStorage->depthTarget->saveDepth(worker);
++                }
++                else {
++                    fbStorage->depthTarget->restoreDepth(worker);
++                }
++
++                worker->commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(fbStorage->depthTarget->texture.get(), depthState ? RenderTextureLayout::DEPTH_READ : RenderTextureLayout::DEPTH_WRITE));
++                worker->commandList->setFramebuffer(depthState ? fbStorage->colorWriteDepthRead.get() : fbStorage->colorDepthWrite.get());
++                switchToGraphicsPipeline();
++                break;
++            };
+             default:
+                 // Do nothing.
+                 break;
+@@ -2816,12 +2981,22 @@ namespace RT64 {
          }
  
          Framebuffer &framebuffer = framebufferVector[framebufferCount - 1];
@@ -3724,7 +3860,84 @@ index b86d4d2..3166a7d 100644
          framebuffer.descRealFbSet->setBuffer(framebuffer.descRealFbSet->FbParams, framebuffer.paramsBuffer.get(), sizeof(interop::FramebufferParams));
          framebuffer.descRealFbSet->setTexture(framebuffer.descRealFbSet->gBackgroundColor, backgroundColorTexture, RenderTextureLayout::SHADER_READ, backgroundColorTextureView);
          framebuffer.descRealFbSet->setTexture(framebuffer.descRealFbSet->gBackgroundDepth, p.fbStorage->depthTarget->texture.get(), RenderTextureLayout::DEPTH_READ, p.fbStorage->depthTarget->textureView.get());
-@@ -3547,8 +3671,28 @@ namespace RT64 {
+@@ -2874,7 +3049,59 @@ namespace RT64 {
+         testZIndexBufferView = RenderIndexBufferView(testZIndexBuffer, uint32_t(outputBuffers.testZIndexBuffer.allocatedSize), RenderFormat::R32_UINT);
+ 
+         RasterScene rasterScene;
++
++        // Depth groups (gEXPushDepth): as a scene is submitted, the depth buffer is copied aside before each group's first
++        // call and back after its last. The copies are instances of their own at the end of the vector, each with a render
++        // indices entry no draw reads so the two stay in step. A raytraced build can submit a scene between a call's render
++        // indices and its instance: that scene keeps no groups.
++        std::vector<uint32_t> depthGroupIndices;
++        auto addDepthGroups = [&](RasterScene &scene) {
++            auto groupOf = [&](uint32_t i) { return drawData.rdpParams[renderIndicesVector[i].instanceIndex].depthGroup; };
++            bool anyGroup = false;
++            for (uint32_t i : scene.instanceIndices) {
++                anyGroup = anyGroup || (groupOf(i) != 0);
++            }
++
++            if (!anyGroup || (renderIndicesVector.size() != instanceDrawCallVector.size())) {
++                return;
++            }
++
++            auto addDepthOp = [&](InstanceDrawCall::Type type) {
++                InstanceDrawCall depthOp;
++                depthOp.type = type;
++                depthGroupIndices.push_back(uint32_t(instanceDrawCallVector.size()));
++                instanceDrawCallVector.push_back(depthOp);
++                renderIndicesVector.push_back(interop::RenderIndices());
++            };
++
++            depthGroupIndices.clear();
++            int group = 0;
++            for (uint32_t i : scene.instanceIndices) {
++                const int callGroup = groupOf(i);
++                if (callGroup != group) {
++                    if (group != 0) {
++                        addDepthOp(InstanceDrawCall::Type::DepthRestore);
++                    }
++
++                    if (callGroup != 0) {
++                        addDepthOp(InstanceDrawCall::Type::DepthSave);
++                    }
++
++                    group = callGroup;
++                }
++
++                depthGroupIndices.push_back(i);
++            }
++
++            if (group != 0) {
++                addDepthOp(InstanceDrawCall::Type::DepthRestore);
++            }
++
++            scene.instanceIndices.swap(depthGroupIndices);
++        };
++
+         auto checkRasterScene = [&](RasterScene &rasterScene) {
++            addDepthGroups(rasterScene);
+             if (!rasterScene.instanceIndices.empty()) {
+                 uint32_t sceneIndex = static_cast<uint32_t>(targetDrawCall.rasterScenes.size());
+                 targetDrawCall.rasterScenes.push_back(rasterScene);
+@@ -2928,6 +3155,16 @@ namespace RT64 {
+         const interop::float2 halfPixelOffset = { 1.0f / framebuffer.viewport.width, -1.0f / framebuffer.viewport.height };
+         const float middleViewport = (wideWidth / 2.0f) - (originalWidth / 2.0f);
+         const float extOriginPercentage = p.extAspectPercentage;
++#   if RT64_COPLANAR_OVERLAYS
++        // The opaque triangles this pair has drawn so far, that a later call's may lie over (rt64_coplanar_overlays.h),
++        // kept with what each call got for the presents after this one that draw the same workload. The runs of the
++        // calls with layers of their own go with the frame's draw calls, from its first pair on. Here rather than in
++        // resetFramebuffers, whose lines game ports' own patches change.
++        CoplanarOverlayPair &coplanarOverlays = coplanarOverlayPairs.begin(p.curWorkload->workloadId, p.fbPairIndex);
++        if (instanceDrawCallVector.empty()) {
++            coplanarRunVector.clear();
++        }
++#   endif
+         uint32_t vertexTestZFaceIndicesStart = 0;
+         int32_t vertexTestZCallIndex = -1;
+         RenderViewport viewportClip;
+@@ -3547,8 +3784,28 @@ namespace RT64 {
                          triangles.shaderDesc = call.shaderDesc;
  
                          RasterShader *gpuShader = p.ubershadersOnly ? nullptr : p.rasterShaderCache->getGPUShader(call.shaderDesc);
@@ -3753,7 +3966,7 @@ index b86d4d2..3166a7d 100644
                          }
                          else {
                              const bool copyMode = (call.shaderDesc.otherMode.cycleType() == G_CYC_COPY);
-@@ -3558,7 +3702,7 @@ namespace RT64 {
+@@ -3558,7 +3815,7 @@ namespace RT64 {
                                  (call.shaderDesc.otherMode.cvgDst() == CVG_DST_WRAP) || (call.shaderDesc.otherMode.cvgDst() == CVG_DST_SAVE));
                          }
                          
@@ -3762,10 +3975,18 @@ index b86d4d2..3166a7d 100644
                          triangles.vertexTestZ = (vertexTestZCallIndex >= 0);
                          triangles.postBlendDitherNoise = false;
  
-@@ -3582,6 +3726,16 @@ namespace RT64 {
+@@ -3582,6 +3839,24 @@ namespace RT64 {
                          switch (proj.type) {
                          case Projection::Type::Perspective:
                          case Projection::Type::Orthographic: {
++#                       if RT64_COPLANAR_OVERLAYS
++                            // How much nearer this call draws for lying over an earlier one's corners (rt64_coplanar_overlays.h),
++                            // read only for indexed triangles. The scale sizes it to a render pixel, before a screen cover's
++                            // stretch (RT64_STRETCH_SCREEN_COVERS, below), so the cover's slope is measured as if unstretched.
++                            triangles.overlayDepth = coplanarOverlays.draw(drawData, call, triangles.vertexTestZ || p.drawsNothing,
++                                p.resolutionScale.x * triangles.screenScale.x, p.resolutionScale.y * triangles.screenScale.y,
++                                coplanarRunVector, triangles.overlayRunStart, triangles.overlayRunCount);
++#                       endif
 +#                       if RT64_STRETCH_SCREEN_COVERS
 +                            // A screen cover (RSP::drawIndexedTri) in a perspective viewport widened to the picture (its
 +                            // projInvRatioScale 1 in a picture wider than 4:3, drawn at a screen scale of 1) is stretched
@@ -3779,7 +4000,7 @@ index b86d4d2..3166a7d 100644
                              instanceDrawCall.type = InstanceDrawCall::Type::IndexedTriangles;
                              triangles.indexStart = triangles.vertexTestZ ? vertexTestZFaceIndicesStart : call.meshDesc.faceIndicesStart;
                              invRatioScale = projInvRatioScale;
-@@ -3610,6 +3764,54 @@ namespace RT64 {
+@@ -3610,6 +3885,110 @@ namespace RT64 {
                              triangles.screenScale = { viewportRect.width / framebuffer.viewport.width, viewportRect.height / framebuffer.viewport.height };
                              triangles.screenOffset.x = halfPixelOffset.x + ((viewportRect.x + viewportRect.width / 2.0f) - halfViewportSize.x) / halfViewportSize.x;
                              triangles.screenOffset.y = halfPixelOffset.y + (halfViewportSize.y - (viewportRect.y + viewportRect.height / 2.0f)) / halfViewportSize.y;
@@ -3831,10 +4052,66 @@ index b86d4d2..3166a7d 100644
 +                                triangles.screenScale.y += ((float(edges.w) - float(edges.y)) * scaleY) / framebuffer.viewport.height;
 +                            }
 +#                       endif
++#                       if RT64_RECT_OWN_PIXEL_GRID
++                            // The rect's texture steps a native pixel at a time from its own first texcoords, as the RDP
++                            // steps it from the rect's corner (RasterPS.hlsl): its texcoords at its first pixel and its
++                            // dsdx and dtdy in texels (a copy rect's already a quarter of the game's, RDP::drawTexRect).
++                            // On the screen's grid, a rect stretched across a picture wider than 4:3 sampled before its
++                            // first texel, which a wrapped tile reads from its other side. On a grid of the scale's
++                            // width, its texels drifted from where the rect draws them, placed on whole pixels
++                            // (convertViewportRect) and so a pixel wider or narrower than the scale makes it: Excitebike
++                            // 64's HUD glyphs at 1400x720 each showed a texel late, the one before as a line at its left,
++                            // and Original Excitebike's NES picture at 4096x2160 lost or doubled a column in its letters
++                            // in some of its tiles.
++                            {
++                                const uint32_t gridCycleType = call.callDesc.otherMode.cycleType();
++                                if ((call.callDesc.triangleCount == 2) && (gridCycleType != G_CYC_FILL) &&
++                                    ((size_t(call.meshDesc.rawVertexStart) + 6) * 2 <= drawData.triTcFloats.size()))
++                                {
++                                    const float *rectTc = &drawData.triTcFloats[size_t(call.meshDesc.rawVertexStart) * 2];
++                                    interop::RenderIndices &gridIndices = renderIndicesVector.back();
++                                    gridIndices.rectGridU = rectTc[0];
++                                    gridIndices.rectGridV = rectTc[1];
++                                    gridIndices.rectGridStepU = float(call.callDesc.rectDsdx) / 1024.0f;
++                                    gridIndices.rectGridStepV = float(call.callDesc.rectDtdy) / 1024.0f;
++                                }
++                            }
++#                       endif
++
++#                       if RT64_UPSCALED_RECT_LAST_TEXEL
++                            // A texrect drawn upscaled (Upscale 2D) samples its texture along the whole of each native
++                            // pixel, its last one's too: there it steps on from the texel the RDP's last pixel samples
++                            // toward the texcoords at the rect's far edge, a pixel's step further. A game that shrinks a
++                            // picture by stepping its rect over more texels a pixel steps that far past the picture, into
++                            // the next one on its texture page, a line along the rect's right or bottom edge drawn only
++                            // at a high resolution. The box from its first texcoords to its last pixel's, its far ones
++                            // less a step (its first alone for a rect a step or less across), keeps it to the texels the
++                            // RDP samples (RasterPS.hlsl). Each axis steps by its own dsdx or dtdy, flipped or not.
++                            if (call.shaderDesc.flags.upscale2D && (call.callDesc.triangleCount == 2) &&
++                                (cycleType != G_CYC_FILL) && (cycleType != G_CYC_COPY) &&
++                                ((size_t(call.meshDesc.rawVertexStart) + 6) * 2 <= drawData.triTcFloats.size()))
++                            {
++                                const float *rectTc = &drawData.triTcFloats[size_t(call.meshDesc.rawVertexStart) * 2];
++                                // Not named far: Windows' minwindef.h defines far and near empty.
++                                auto lastTexel = [](float first, float edge, int16_t step) {
++                                    const float stepTexels = fabsf(float(step)) / 1024.0f;
++                                    const float span = edge - first;
++                                    return (fabsf(span) <= stepTexels) ? first : (edge - copysignf(stepTexels, span));
++                                };
++
++                                const float lastU = lastTexel(rectTc[0], rectTc[6], call.callDesc.rectDsdx);
++                                const float lastV = lastTexel(rectTc[1], rectTc[7], call.callDesc.rectDtdy);
++                                interop::RenderIndices &indices = renderIndicesVector.back();
++                                indices.rectTexelMinU = std::min(rectTc[0], lastU);
++                                indices.rectTexelMinV = std::min(rectTc[1], lastV);
++                                indices.rectTexelMaxU = std::max(rectTc[0], lastU);
++                                indices.rectTexelMaxV = std::max(rectTc[1], lastV);
++                            }
++#                       endif
  
                              if (p.postBlendNoise) {
                                  // Indicate if post blend dither noise should be applied.
-@@ -3637,6 +3839,17 @@ namespace RT64 {
+@@ -3637,6 +4016,17 @@ namespace RT64 {
                              triangles.scissor = viewportScissorIntersection(viewportClip, triangles.scissor);
                          }
                          
@@ -3852,7 +4129,7 @@ index b86d4d2..3166a7d 100644
                          if (triangles.vertexTestZ && usesViewport) {
                              instanceDrawCallVector[vertexTestZCallIndex].vertexTestZ.indexCount += call.callDesc.triangleCount * 3;
                              vertexTestZFaceIndicesStart += call.callDesc.triangleCount * 3;
-@@ -3761,6 +3974,16 @@ namespace RT64 {
+@@ -3761,6 +4151,16 @@ namespace RT64 {
                      }
                  }
  
@@ -3869,7 +4146,7 @@ index b86d4d2..3166a7d 100644
                  instanceDrawCallVector.push_back(instanceDrawCall);
                  globalCallIndex++;
              }
-@@ -3774,7 +3997,215 @@ namespace RT64 {
+@@ -3774,7 +4174,215 @@ namespace RT64 {
          checkRasterScene(rasterScene);
      }
  
@@ -4086,7 +4363,7 @@ index b86d4d2..3166a7d 100644
          bool shaderViewRtEnabled = false;
          std::vector<BufferUploader::Upload> shaderUploads = {
              { renderIndicesVector.data(), { 0, renderIndicesVector.size() }, sizeof(interop::RenderIndices), RenderBufferFlag::STORAGE, { }, &renderIndicesBuffer},
-@@ -3830,8 +4261,16 @@ namespace RT64 {
+@@ -3830,8 +4438,16 @@ namespace RT64 {
          }
  #   endif
  
@@ -5425,6 +5702,180 @@ index 2e33dae..2905e1c 100644
          void destroyAll();
          RasterShader *getGPUShader(const ShaderDescription &desc);
          RasterShaderUber *getGPUShaderUber() const;
+diff --git a/src/render/rt64_render_target.cpp b/src/render/rt64_render_target.cpp
+index 955f79c..2945265 100644
+--- a/src/render/rt64_render_target.cpp
++++ b/src/render/rt64_render_target.cpp
+@@ -19,7 +19,7 @@
+ namespace RT64 {
+     // RenderTarget
+     
+-    const long RenderTarget::MaxDimension = 0x4000L;
++    long RenderTarget::MaxDimension = 0x4000L;
+ 
+     RenderTarget::RenderTarget(uint32_t addressForName, Framebuffer::Type type, const RenderMultisampling &multisampling, bool usesHDR) {
+         this->addressForName = addressForName;
+@@ -46,6 +46,7 @@ namespace RT64 {
+         RetireBin::retire(resolvedTexture);
+         RetireBin::retire(downsampledTexture);
+         RetireBin::retire(dummyTexture);
++        RetireBin::retire(savedDepthTexture);
+         RetireBin::retire(textureFramebuffer);
+         RetireBin::retire(resolveFramebuffer);
+         RetireBin::retire(targetCopyDescSet);
+@@ -111,7 +112,7 @@ namespace RT64 {
+         downsampledTextureMultiplier = 0;
+         format = depthBufferFormat();
+         
+-        RenderClearValue clearValue = RenderClearValue::Depth(RenderDepth(), RenderFormat::D32_FLOAT);
++        RenderClearValue clearValue = RenderClearValue::Depth(RenderDepth(), format);
+         texture = worker->device->createTexture(RenderTextureDesc::DepthTarget(width, height, format, multisampling, &clearValue));
+         textureView = texture->createTextureView(RenderTextureViewDesc::Texture2D(format));
+         texture->setName("Render Target Depth #" + std::to_string(addressForName));
+@@ -157,11 +158,22 @@ namespace RT64 {
+         }
+     }
+     
+-    void RenderTarget::copyFromTarget(RenderWorker *worker, RenderTarget *src, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const ShaderLibrary *shaderLibrary) {
++    void RenderTarget::copyFromTarget(RenderWorker *worker, RenderTarget *src, int32_t x, int32_t y, int32_t width, int32_t height, const ShaderLibrary *shaderLibrary) {
+         assert(worker != nullptr);
+         assert(src != nullptr);
+         assert(format != src->format);
+ 
++        // The rect is the last write's, which reaches past the target's edges where a wide picture's 3D does (left of x 0
++        // in a wide window). The shaders read the source at each pixel's own position, so only the part inside the target
++        // is drawn: a GPU clips the rest anyway, and WebGPU refuses a viewport past the target.
++        const int32_t left = std::clamp<int32_t>(x, 0, int32_t(this->width));
++        const int32_t top = std::clamp<int32_t>(y, 0, int32_t(this->height));
++        const int32_t right = std::clamp<int32_t>(x + width, left, int32_t(this->width));
++        const int32_t bottom = std::clamp<int32_t>(y + height, top, int32_t(this->height));
++        if ((left == right) || (top == bottom)) {
++            return;
++        }
++
+         // Select shader based on the formats.
+         RenderTextureLayout requiredTextureLayout = RenderTextureLayout::UNKNOWN;
+         const ShaderRecord *shaderRecord = nullptr;
+@@ -202,8 +214,8 @@ namespace RT64 {
+         copyCB.usesHDR = usesHDR;
+ 
+         // Record the drawing command.
+-        RenderViewport targetViewport = RenderViewport(float(x), float(y), float(width), float(height));
+-        RenderRect targetRect(x, y, x + width, y + height);
++        RenderViewport targetViewport = RenderViewport(float(left), float(top), float(right - left), float(bottom - top));
++        RenderRect targetRect(left, top, right, bottom);
+         worker->commandList->setViewports(targetViewport);
+         worker->commandList->setScissors(targetRect);
+         worker->commandList->setPipeline(shaderRecord->pipeline.get());
+@@ -292,6 +304,18 @@ namespace RT64 {
+         // TODO: Should it query from the FB pair somehow if it's an FB pair that is supposed to have aspect ratio adjustment?
+         float targetWidth, targetHeight, targetLeft, targetTop;
+         const bool pillarBox = resolutionScale[0] > resolutionScale[1];
++#   if RT64_STRETCH_CPU_CHANGES
++        // RT64_STRETCH_CPU_CHANGES: the changes cover a wide target's whole width, each pixel as many times wider as
++        // the target is wider than 4:3, so a full-screen effect the CPU draws (a game's transition) reaches the sides
++        // the 3D was widened into, not only the middle.
++        if (pillarBox) {
++            targetWidth = fbWidth * resolutionScale.x;
++            targetHeight = fbHeight * resolutionScale.y;
++            targetLeft = 0.0f;
++            targetTop = rowStart * resolutionScale.y;
++        }
++        else
++#   endif
+         if (pillarBox) {
+             targetWidth = fbWidth * resolutionScale.y;
+             targetHeight = fbHeight * resolutionScale.y;
+@@ -336,6 +360,42 @@ namespace RT64 {
+         markForResolve();
+     }
+ 
++    // A depth group's copies (gEXPushDepth): the caller sets the depth texture back to the layout it draws with.
++    void RenderTarget::saveDepth(RenderWorker *worker) {
++        assert(worker != nullptr);
++        assert(texture != nullptr);
++
++        if (savedDepthTexture == nullptr) {
++            savedDepthTexture = worker->device->createTexture(RenderTextureDesc::DepthTarget(width, height, format, multisampling));
++            savedDepthTexture->setName("Render Target Saved Depth #" + std::to_string(addressForName));
++        }
++
++        RenderTextureBarrier copyBarriers[] = {
++            RenderTextureBarrier(texture.get(), RenderTextureLayout::COPY_SOURCE),
++            RenderTextureBarrier(savedDepthTexture.get(), RenderTextureLayout::COPY_DEST)
++        };
++
++        worker->commandList->barriers(RenderBarrierStage::COPY, copyBarriers, uint32_t(std::size(copyBarriers)));
++        worker->commandList->copyTexture(savedDepthTexture.get(), texture.get());
++    }
++
++    void RenderTarget::restoreDepth(RenderWorker *worker) {
++        assert(worker != nullptr);
++        assert(texture != nullptr);
++
++        if (savedDepthTexture == nullptr) {
++            return;
++        }
++
++        RenderTextureBarrier copyBarriers[] = {
++            RenderTextureBarrier(savedDepthTexture.get(), RenderTextureLayout::COPY_SOURCE),
++            RenderTextureBarrier(texture.get(), RenderTextureLayout::COPY_DEST)
++        };
++
++        worker->commandList->barriers(RenderBarrierStage::COPY, copyBarriers, uint32_t(std::size(copyBarriers)));
++        worker->commandList->copyTexture(texture.get(), savedDepthTexture.get());
++    }
++
+     void RenderTarget::clearDepthTarget(RenderWorker *worker) {
+         assert(worker != nullptr);
+ 
+@@ -511,7 +571,44 @@ namespace RT64 {
+         return usesHDR ? RenderFormat::R16G16B16A16_UNORM : RenderFormat::R8G8B8A8_UNORM;
+     }
+ 
++    // D32_FLOAT, or on WebGPU D32_FLOAT_S8_UINT where the device has it, for the prebuilt decals' stencil
++    // (RasterShader::createPipeline()). Set once, before anything is made with it.
++    static RenderFormat depthFormat = RenderFormat::D32_FLOAT;
++
+     RenderFormat RenderTarget::depthBufferFormat() {
+-        return RenderFormat::D32_FLOAT;
++        return depthFormat;
++    }
++
++    void RenderTarget::setDepthBufferFormat(RenderFormat format) {
++        depthFormat = format;
++    }
++
++    // Set once, before anything is made with it.
++    void RenderTarget::setMaxDimension(long maxDimension) {
++        if (maxDimension > 0) {
++            MaxDimension = std::min(maxDimension, 0x4000L);
++        }
++    }
++
++    void RenderTarget::matchColorToDepthTargets(RenderWorker *worker, const std::vector<std::pair<RenderTarget *, RenderTarget *>> &colorDepthPairs, std::unordered_set<RenderTarget *> &resizedTargets) {
++        // A color target that grows loses what was drawn on it, as any target does when it grows. Targets only grow, so
++        // after the first frames this changes nothing. A target in more than one pair can outgrow a partner it was
++        // already matched with (a color target drawn with two depth targets grows to the bigger one, and the smaller
++        // is then smaller than it), so this goes round until every pair matches.
++        bool resized = true;
++        while (resized) {
++            resized = false;
++            for (auto colorDepthPair : colorDepthPairs) {
++                if (colorDepthPair.second->resize(worker, colorDepthPair.first->width, colorDepthPair.first->height)) {
++                    resizedTargets.emplace(colorDepthPair.second);
++                    resized = true;
++                }
++
++                if (colorDepthPair.first->resize(worker, colorDepthPair.second->width, colorDepthPair.second->height)) {
++                    resizedTargets.emplace(colorDepthPair.first);
++                    resized = true;
++                }
++            }
++        }
+     }
+ };
+\ No newline at end of file
 diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
 index 68106cf..294dcaf 100644
 --- a/src/render/rt64_shader_library.cpp
@@ -6241,7 +6692,7 @@ index f0df2b3..98cd867 100644
          if ((p == nullptr) || !p->valid) {
              return false;
 diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
-index 03b2dc5..70ea2ae 100644
+index 03b2dc5..3b835a1 100644
 --- a/src/shaders/RasterPS.hlsl
 +++ b/src/shaders/RasterPS.hlsl
 @@ -5,6 +5,7 @@
@@ -6252,7 +6703,7 @@ index 03b2dc5..70ea2ae 100644
  
  #include "Depth.hlsli"
  #include "FbRendererCommon.hlsli"
-@@ -45,9 +46,79 @@ float sampleBackgroundDepth(int2 pixelPos, uint sampleCount) {
+@@ -45,9 +46,97 @@ float sampleBackgroundDepth(int2 pixelPos, uint sampleCount) {
  }
  #endif
  
@@ -6319,6 +6770,24 @@ index 03b2dc5..70ea2ae 100644
 +}
 +#endif
 +
++#if RDP_DECAL_TOLERANCE
++// RT64_RDP_DECAL_TOLERANCE: how far a decal's pixel may be from the surface under it, as the RDP's depth test gives it
++// for a pixel's slope dz (the sum of its depth's x and y steps a native pixel, 0 to 1 for 0 to 0x3ffff). The RDP takes
++// the slope in whole steps of 8 (dzdx and dzdy's integer parts) up to the next power of two, doubles the surface's own
++// when the surface's depth is under 0x38000 (exponent below 3) and passes a decal within 8 times the larger of the two,
++// down to a power of two: 2 to 4 times the slope, or 1 to 2 past 0x38000, where RT64 passes 1. A decal lies on the
++// surface it marks, so the surface's slope is taken as the decal's own, and its depth as the pixel's. Coin Block
++// Blitz's block shadows in Mario Party sit 1.1 to 4 times the ground's slope above it, and only this draws them.
++float rdpDecalTolerance(float dz, float depth) {
++    const uint dzSteps = uint(dz * 262143.0f) >> 3;
++    const uint dzPix = (dzSteps >= 0x8000U) ? 0x8000U : ((dzSteps == 0U) ? 1U : (2U << uint(firstbithigh(dzSteps))));
++    const uint exponent = ExponentFromFixedDepth(FloatToFixedDepth(depth));
++    const uint surfaceDz = (exponent < 3U) ? max(dzPix << 1, 16U >> exponent) : dzPix;
++    const uint combinedDz = 1U << uint(firstbithigh(dzPix | surfaceDz));
++    return float(combinedDz << 3) / 262143.0f;
++}
++#endif
++
  LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float2 vertexUV, float4 vertexSmoothColor, float4 vertexFlatColor,
      bool isFrontFace, out float4 resultColor, out float4 resultAlpha, out uint resultCoverage) 
  {
@@ -6332,7 +6801,7 @@ index 03b2dc5..70ea2ae 100644
      const OtherMode otherMode = { rp.omL, rp.omH };
  #if defined(DYNAMIC_RENDER_PARAMS)
      if ((otherMode.cycleType() != G_CYC_COPY) && renderFlagCulling(rp.flags) && isFrontFace) {
-@@ -55,7 +126,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -55,7 +144,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
      }
  #endif
      
@@ -6341,7 +6810,7 @@ index 03b2dc5..70ea2ae 100644
      const float4 vertexColor = renderFlagSmoothShade(rp.flags) ? vertexSmoothColor : float4(vertexFlatColor.rgb, vertexSmoothColor.a);
      const ColorCombiner colorCombiner = { rp.ccL, rp.ccH };
      const bool depthClampNear = renderFlagNoN(rp.flags);
-@@ -89,37 +160,51 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -89,37 +178,93 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
      }
  
      if (depthDecal) {
@@ -6361,9 +6830,16 @@ index 03b2dc5..70ea2ae 100644
          }
  
 +        const float pixelDepth = select(depthClampNear, max(vertexPosition.z, 0.0f), vertexPosition.z);
++#if RDP_DECAL_TOLERANCE
++        if (!zSourcePrim) {
++            dz = rdpDecalTolerance(dz, pixelDepth);
++        }
++#endif
 +#if defined(DECAL_DEPTH_BOUNDS)
 +        // The depth tests do the check (decalDepthBound()).
-+        decalDepth = decalDepthBound(pixelDepth, dz, gConstants.padding0 != 0);
++        // gEXSetDecalFront: the surface may be nearer than the pixel by the depth's precision alone (the bands' tolerance).
++        const bool highBound = (gConstants.padding0 != 0);
++        decalDepth = decalDepthBound(pixelDepth, ((instanceRDPParams[instanceIndex].decalFront != 0) && !highBound) ? 0.0f : dz, highBound);
 +#else
 +        // Sample the depth buffer for this pixel to compare for the decal check.
 +        int2 pixelPos = floor(vertexPosition.xy);
@@ -6373,7 +6849,9 @@ index 03b2dc5..70ea2ae 100644
          // Perform the decal depth tolerance check.
          const float DepthTolerance = max(CoplanarDepthTolerance(surfaceDepth), dz);
 -        const float pixelDepth = select(depthClampNear, max(vertexPosition.z, 0.0f), vertexPosition.z);
-         if (abs(pixelDepth - surfaceDepth) > DepthTolerance) {
+-        if (abs(pixelDepth - surfaceDepth) > DepthTolerance) {
++        const float BehindTolerance = (instanceRDPParams[instanceIndex].decalFront != 0) ? CoplanarDepthTolerance(surfaceDepth) : DepthTolerance;
++        if ((surfaceDepth - pixelDepth > DepthTolerance) || (pixelDepth - surfaceDepth > BehindTolerance)) {
              return false;
          }
 +#endif
@@ -6400,10 +6878,44 @@ index 03b2dc5..70ea2ae 100644
 +    }
 +#endif
 +
++#if defined(RECT_OWN_PIXEL_GRID)
++    // RT64_RECT_OWN_PIXEL_GRID (on with WGSL): a texrect's low resolution UV steps a native pixel at a time from the
++    // rect's own first texcoords, as the RDP steps them from the rect's corner, not on the screen's grid above: a pixel
++    // takes the texcoords its native pixel starts at, the rect's first and a whole number of its steps (its dsdx and
++    // dtdy), the native pixel being the one whose span of texcoords the pixel's center is in. So the native pixels
++    // are as wide as the renderer drew the rect, which is placed on whole pixels of the screen: a stretched rect's are
++    // wider than tall, and on the screen's grid its first pixels sampled the texel before its first, and a rect drawn
++    // a pixel wider or narrower than its scale makes it (537.6 rounded to 538 at 12.8 a native pixel) had its texels
++    // drift off a grid stepped at the scale's width, a column lost or doubled across it. The draw's render indices
++    // (rt64_render_indices.h) hold the first texcoords and the steps, 0 for no rect; an axis that doesn't step keeps
++    // the first.
++    const RenderIndices gridIndices = instanceRenderIndices[RENDER_INDEX];
++    const float2 gridStep = float2(gridIndices.rectGridStepU, gridIndices.rectGridStepV);
++    if (renderFlagRect(rp.flags) && !renderFlagUpscale2D(rp.flags) && any(gridStep != 0.0f)) {
++        const float2 gridOrigin = float2(gridIndices.rectGridU, gridIndices.rectGridV);
++        const float2 centerUV = vertexUV + 0.5f * (ddxVertexUV + ddyVertexUV);
++        const float2 safeStep = gridStep + float2(gridStep == 0.0f);
++        lowResUV = gridOrigin + floor((centerUV - gridOrigin) / safeStep) * gridStep;
++    }
++#endif
++
++#if defined(UPSCALED_RECT_LAST_TEXEL)
++    // RT64_UPSCALED_RECT_LAST_TEXEL (on with WGSL): a texrect drawn upscaled is kept to the texels the RDP samples, the
++    // box from its first pixel's texcoords to its last's that the renderer gives it (rt64_render_indices.h): its last
++    // native pixel, drawn at a high resolution, otherwise steps on toward its far edge's, past the picture it shows.
++    const RenderIndices rectIndices = instanceRenderIndices[RENDER_INDEX];
++    if (renderFlagRect(rp.flags) && renderFlagUpscale2D(rp.flags) && (rectIndices.rectTexelMaxU >= rectIndices.rectTexelMinU)) {
++        const float2 texelMin = float2(rectIndices.rectTexelMinU, rectIndices.rectTexelMinV);
++        const float2 texelMax = float2(rectIndices.rectTexelMaxU, rectIndices.rectTexelMaxV);
++        lowResUV = clamp(lowResUV, texelMin, texelMax);
++        highResUV = clamp(highResUV, texelMin, texelMax);
++    }
++#endif
++
      int tileIndex0 = 0;
      int tileIndex1 = 1;
      float lodFraction;
-@@ -128,7 +213,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -128,7 +273,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
          lodScale = FbParams.resolutionScale.y;
      }
      
@@ -6412,7 +6924,7 @@ index 03b2dc5..70ea2ae 100644
  
      // How much of the textures is filtered with generated mipmaps (sampleGeneratedMipmaps), 0 to 1.
      float filteredAmount = 0.0f;
-@@ -149,8 +234,42 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -149,8 +294,42 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
  
      float4 texVal0 = float4(0.0f, 0.0f, 0.0f, 1.0f);
      float4 texVal1 = float4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -6456,7 +6968,7 @@ index 03b2dc5..70ea2ae 100644
          RDPTile rdpTile = RDPTiles[globalTileIndex];
          if (!renderFlagDynamicTiles(rp.flags)) {
              rdpTile.cms = renderCMS0(rp.flags);
-@@ -158,14 +277,15 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -158,14 +337,15 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
              rdpTile.nativeSampler = renderFlagNativeSampler0(rp.flags);
          }
          
@@ -6475,7 +6987,7 @@ index 03b2dc5..70ea2ae 100644
          RDPTile rdpTile = RDPTiles[globalTileIndex];
          if (!renderFlagDynamicTiles(rp.flags)) {
              rdpTile.cms = oneCycleHardwareBug ? renderCMS0(rp.flags) : renderCMS1(rp.flags);
-@@ -173,12 +293,13 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -173,12 +353,13 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
              rdpTile.nativeSampler = oneCycleHardwareBug ? renderFlagNativeSampler0(rp.flags) : renderFlagNativeSampler1(rp.flags);
          }
          
@@ -6492,7 +7004,7 @@ index 03b2dc5..70ea2ae 100644
      // Color combiner.
      float4 shadeColor = vertexColor;
      float4 combinerColor;
-@@ -320,8 +441,16 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -320,8 +501,16 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
          resultColor.a = resultCvg;
      }
      
@@ -6510,7 +7022,7 @@ index 03b2dc5..70ea2ae 100644
      if (highlightColorUint > 0) {
          float4 highlightColor = RGBA32ToFloat4(highlightColorUint);
          resultColor = lerp(resultColor, highlightColor, highlightColor.a);
-@@ -338,7 +467,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+@@ -338,7 +527,7 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
  
  #if defined(DYNAMIC_RENDER_PARAMS)
  RenderParams getRenderParams() {
@@ -6519,7 +7031,7 @@ index 03b2dc5..70ea2ae 100644
      return DynamicRenderParams[instanceIndex];
  }
  #elif defined(SPEC_CONSTANT_RENDER_PARAMS)
-@@ -353,19 +482,32 @@ void PSMain(
+@@ -353,19 +542,32 @@ void PSMain(
  #if defined(DYNAMIC_RENDER_PARAMS) || defined(VERTEX_FLAT_COLOR)
      , nointerpolation in float4 vertexFlatColor : COLOR1
  #endif
@@ -6554,7 +7066,7 @@ index 03b2dc5..70ea2ae 100644
  #if !defined(DYNAMIC_RENDER_PARAMS)
  #if !defined(VERTEX_FLAT_COLOR)
      float4 vertexFlatColor = 0.0f;
-@@ -381,8 +523,16 @@ void PSMain(
+@@ -381,8 +583,16 @@ void PSMain(
      }
  
      pixelColor = resultColor;

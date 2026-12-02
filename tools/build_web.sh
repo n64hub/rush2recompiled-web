@@ -41,8 +41,9 @@
 #      Rush 2's pipelined frames (each recorded while the GPU draws the one before, finished by a completion thread, with
 #      ringing uploaders) are off on a page, which draws a game frame's frames on the web's own present path, the
 #      timestamps still left out of what finishes a frame there; in rt64_tmem_hasher.h the web's faster TLUT hashing
-#      stands for Rush 2's own (the same table of the bytes seen, the same hash); and its car scene copy shaders are
-#      among the WGSL ones.
+#      stands for Rush 2's own (the same table of the bytes seen, the same hash); its car scene copy shaders are
+#      among the WGSL ones; and in rt64_render_target.cpp the web's saved depth texture goes to Rush 2's retire bin
+#      with the target's other textures.
 #      N64ModernRuntime: the VI thread's wait for the browser's frame inside Rush 2's not-turbo branch, and its screen
 #      update, queued after the VI's swap on a page (ULTRAMODERN_SCREEN_UPDATE_AFTER_VI), left out in turbo; in config.cpp
 #      Rush 2's own parse of an option the file leaves out to its default, which does what the web's did.
