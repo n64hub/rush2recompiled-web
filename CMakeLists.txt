@@ -112,6 +112,12 @@ if (EMSCRIPTEN)
     add_subdirectory(${CMAKE_SOURCE_DIR}/lib/N64Recomp-browser/frontend ${CMAKE_BINARY_DIR}/web_frontend)
     # fmt 11.1 (N64Recomp's) leans on <cstdlib> arriving through other headers, which Emscripten's libc++ doesn't do.
     target_compile_options(fmt PRIVATE -include cstdlib)
+    # RT64's queue of workloads on the page: 16, not the 64 the web support keeps for games that draw a frame in many.
+    # Each workload keeps the buffers its biggest frame took, and a race frame here holds a whole track's vertices, so
+    # 64 took the heap to 1360-1400 of the page's 1536 MB in a race (N64Recomp-browser's frontend/CMakeLists.txt,
+    # INITIAL_MEMORY, never grown) and now and then past it. The game draws a frame in one workload, the menus in up to 3
+    # (a page's ?frame-log, through web/play_plan_extended.json).
+    target_compile_definitions(rt64 PUBLIC WORKLOAD_QUEUE_SIZE=16)
 endif()
 
 # Online play (src/online/, docs/online.md): ENet for the connections, miniupnpc to open the host's port on the router.
