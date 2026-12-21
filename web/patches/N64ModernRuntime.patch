@@ -1,30 +1,41 @@
 diff --git a/librecomp/src/config.cpp b/librecomp/src/config.cpp
-index d37284a..828d547 100644
+index d37284a..65860d1 100644
 --- a/librecomp/src/config.cpp
 +++ b/librecomp/src/config.cpp
-@@ -361,9 +361,20 @@ nlohmann::json Config::get_json_config() const {
+@@ -360,10 +360,17 @@ nlohmann::json Config::get_json_config() const {
+ }
  
  nlohmann::json Config::get_storage_json() const {
-     nlohmann::json json;
-+#ifdef __EMSCRIPTEN__
-+    json = nlohmann::json::object();
-+#endif
+-    nlohmann::json json;
++    nlohmann::json json = nlohmann::json::object();
      for (const auto& option : schema.options) {
          const ConfigValueVariant value = get_option_value(option.id);
  
-+#ifdef __EMSCRIPTEN__
-+        // A page's build changes under its player at every update, so only what the player changed is saved: an option
-+        // left at its default follows the default of the build that reads the file, not the one that first wrote it.
++        // Only what the player changed is saved: an option left at its default follows the default of the build that
++        // reads the file, not the one that first wrote it, as a page's build changes under its player at every update
++        // and a desktop build at every one its player installs.
 +        if (value == get_option_default_value(option.id)) {
 +            continue;
 +        }
-+#endif
 +
          if (json_serialize_option_map.contains(option.id)) {
              auto cb = json_serialize_option_map.at(option.id);
              json[option.id] = cb(value);
+@@ -542,7 +549,11 @@ bool Config::load_config(std::function<bool(nlohmann::json &)> validate_callback
+     for (const auto& option : schema.options) {
+         auto json_value = (*json_config_root)[option.id];
+ 
+-        auto value = parse_config_option_json_value(json_value, option);
++        // An option the file leaves out is at its default (get_storage_json), which an option's own parser isn't given
++        // (the Graphics tab's downsampling parser reads a number and would throw). Here, not in
++        // parse_config_option_json_value, whose lines recomps' own patches change.
++        auto value = json_value.is_null() ? get_option_default_value(option.id)
++                                          : parse_config_option_json_value(json_value, option);
+         storage.value_map[option.id] = value;
+ 
+         if (requires_confirmation) {
 diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
-index 1063525..55eec62 100644
+index 1063525..409471d 100644
 --- a/ultramodern/src/events.cpp
 +++ b/ultramodern/src/events.cpp
 @@ -41,10 +41,14 @@ struct DummyWorkloadAction {
@@ -44,7 +55,7 @@ index 1063525..55eec62 100644
      PTR(void) framebuffer;
      PTR(OSMesg) mq;
      OSMesg msg;
-@@ -56,6 +60,24 @@ struct ViState {
+@@ -56,6 +60,44 @@ struct ViState {
  #define VI_STATE_BLACK 0x20
  #define VI_STATE_REPEATLINE 0x40
  
@@ -64,13 +75,38 @@ index 1063525..55eec62 100644
 +        std::lock_guard lock{ mutex };
 +        return BlockingConcurrentQueue::enqueue(token, std::move(action));
 +    }
++
++    // set_present_at_swap: a swap queues the screen update for the framebuffer it swaps in (enqueue_at_swap), and the
++    // VI after it queues none for the same registers. Two updates for one frame a VI apart had RT64 present one of them
++    // in place of the other, and frames went unshown.
++    ultramodern::renderer::ViRegs swap_regs;
++    bool swap_regs_queued = false;
++
++    bool enqueue(ScreenUpdateAction action) {
++        std::lock_guard lock{ mutex };
++        const bool queued_at_swap = swap_regs_queued && (std::memcmp(&swap_regs, &action.regs, sizeof(swap_regs)) == 0);
++        swap_regs_queued = false;
++        return queued_at_swap || BlockingConcurrentQueue::enqueue(token, Action{ action });
++    }
++
++    bool enqueue_at_swap(ScreenUpdateAction action) {
++        std::lock_guard lock{ mutex };
++        swap_regs = action.regs;
++        swap_regs_queued = true;
++        return BlockingConcurrentQueue::enqueue(token, Action{ action });
++    }
 +};
 +
  static struct {
      struct {
          std::thread thread;
-@@ -74,6 +96,11 @@ static struct {
+@@ -72,8 +114,16 @@ static struct {
+             return &states[cur_state];
+         }
          void update_vi() {
++            // Called by a swap on the game's thread too (set_present_at_swap), not only by the VI thread.
++            static std::mutex update_mutex;
++            std::lock_guard update_lock{ update_mutex };
              ViState* next_state = get_next_state();
              const OSViMode* next_mode = next_state->mode;
 +            if (next_mode == nullptr) {
@@ -81,7 +117,7 @@ index 1063525..55eec62 100644
              const OSViCommonRegs* common_regs = &next_mode->comRegs;
              const OSViFieldRegs* field_regs = &next_mode->fldRegs[field];
              PTR(void) framebuffer = osVirtualToPhysical(next_state->framebuffer);
-@@ -134,7 +161,7 @@ static struct {
+@@ -134,7 +184,7 @@ static struct {
      // The same message queue may be used for multiple events, so share a mutex for all of them
      std::mutex message_mutex;
      uint8_t* rdram;
@@ -90,7 +126,7 @@ index 1063525..55eec62 100644
      moodycamel::BlockingConcurrentQueue<OSTask*> sp_task_queue{};
      moodycamel::ConcurrentQueue<OSThread*> deleted_threads{};
  } events_context{};
-@@ -177,6 +204,195 @@ uint64_t total_vis = 0;
+@@ -177,6 +227,195 @@ uint64_t total_vis = 0;
  
  
  extern std::atomic_bool exited;
@@ -286,7 +322,7 @@ index 1063525..55eec62 100644
  extern moodycamel::LightweightSemaphore graphics_shutdown_ready;
  
  void set_dummy_vi(bool odd);
-@@ -235,10 +451,31 @@ void vi_thread_func() {
+@@ -235,10 +474,31 @@ void vi_thread_func() {
                  // printf("Skipping the next VI wait\n");
                  next = std::chrono::high_resolution_clock::now();
              }
@@ -318,7 +354,7 @@ index 1063525..55eec62 100644
              if (new_total_vis > total_vis + 1) {
                  //printf("Skipped % " PRId64 " frames in VI interupt thread!\n", new_total_vis - total_vis - 1);
              }
-@@ -254,6 +491,16 @@ void vi_thread_func() {
+@@ -254,6 +514,16 @@ void vi_thread_func() {
              events_context.action_queue.enqueue(DummyWorkloadAction{events_context.vi.get_next_state()->framebuffer});
          }
  
@@ -335,7 +371,7 @@ index 1063525..55eec62 100644
          // Queue a screen update for the graphics thread with the current VI register state.
          // Doing this before the VI update is equivalent to updating the screen after the previous frame's scanout finished.
          // Turbo shows nothing.
-@@ -263,6 +510,7 @@ void vi_thread_func() {
+@@ -263,6 +533,7 @@ void vi_thread_func() {
  
          // Update VI registers and swap VI modes.
          events_context.vi.update_vi();
@@ -343,7 +379,14 @@ index 1063525..55eec62 100644
  
          // If the game has started, handle sending VI and AI events.
          if (ultramodern::is_game_started()) {
-@@ -291,12 +539,24 @@ void vi_thread_func() {
+@@ -287,16 +558,31 @@ void vi_thread_func() {
+         if (events_callbacks.vi_callback != nullptr) {
+             events_callbacks.vi_callback();
+         }
++
++        // This VI's count on the clock delay_vis() moved: the next one's time, and its count, with it.
++        total_vis = ultramodern::vi_delay_count(total_vis);
+     }
  }
  
  void sp_complete() {
@@ -368,7 +411,7 @@ index 1063525..55eec62 100644
      uint8_t* rdram = events_context.rdram;
      std::lock_guard lock{ events_context.message_mutex };
      ultramodern::enqueue_external_message(events_context.dp.mq, events_context.dp.msg, false, true);
-@@ -358,6 +618,15 @@ void ultramodern::trigger_config_action() {
+@@ -358,6 +644,15 @@ void ultramodern::trigger_config_action() {
      events_context.action_queue.enqueue(UpdateConfigAction{});
  }
  
@@ -384,7 +427,7 @@ index 1063525..55eec62 100644
  std::atomic<ultramodern::renderer::SetupResult> renderer_setup_result = ultramodern::renderer::SetupResult::Success;
  std::atomic<ultramodern::renderer::GraphicsApi> renderer_chosen_api = ultramodern::renderer::GraphicsApi::Auto;
  
-@@ -397,6 +666,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -397,6 +692,9 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
          renderer_context->poll();
          // Try to pull an action from the queue
          Action action;
@@ -394,7 +437,7 @@ index 1063525..55eec62 100644
          if (events_context.action_queue.wait_dequeue_timed(action, 1ms)) {
              // Determine the action type and act on it
              if (const auto* task_action = std::get_if<SpTaskAction>(&action)) {
-@@ -440,6 +712,10 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+@@ -440,6 +738,10 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
              else if (const auto* dummy_workload_action = std::get_if<DummyWorkloadAction>(&action)) {
                  renderer_context->send_dummy_workload(dummy_workload_action->fb_address);
              }
@@ -405,3 +448,32 @@ index 1063525..55eec62 100644
          }
      }
  
+@@ -499,9 +801,28 @@ void set_dummy_vi(bool odd) {
+     }
+ }
+ 
++static std::atomic<bool> present_at_swap{ false };
++
++void ultramodern::set_present_at_swap(bool present_at_swap_) {
++    present_at_swap.store(present_at_swap_, std::memory_order_relaxed);
++}
++
+ extern "C" void osViSwapBuffer(RDRAM_ARG PTR(void) frameBufPtr) {
+     std::lock_guard lock{ events_context.message_mutex };
+     events_context.vi.get_next_state()->framebuffer = frameBufPtr;
++#if ULTRAMODERN_SCREEN_UPDATE_AFTER_VI
++    // The screen update for the framebuffer swapped in, queued now behind the workloads that drew it, as the VI after
++    // would queue it (set_present_at_swap). Before the game starts the VI thread shows its own dummy framebuffers, and
++    // before a mode is set update_vi() has nothing to show.
++    if (present_at_swap.load(std::memory_order_relaxed) && ultramodern::is_game_started() &&
++        (events_context.vi.get_next_state()->mode != nullptr)) {
++        events_context.vi.update_vi();
++        // Its registers set by name: a port may give the action fields of its own.
++        ScreenUpdateAction screen_update{};
++        screen_update.regs = events_context.vi.regs;
++        events_context.action_queue.enqueue_at_swap(screen_update);
++    }
++#endif
+ }
+ 
+ extern "C" void osViSetMode(RDRAM_ARG PTR(OSViMode) mode_) {
