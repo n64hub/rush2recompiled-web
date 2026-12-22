@@ -4,7 +4,7 @@
 # --since), and stops only where that meets Rush 2's own lines: then merge it into web/patches/<project>.patch by hand
 # and move the commit below to the one merged from. A file the web patch applies to but names what the port renamed
 # (ui_mod_menu.cpp) is listed too.
-# merged from N64Recomp-browser 7c76f4c66203f1a1193a032aaac78023d0545b0d
+# merged from N64Recomp-browser d5ca794ae28ba9b58a5d0d42e3474edac7518d85
 rt64 CMakeLists.txt
 rt64 src/common/rt64_tmem_hasher.h
 rt64 src/hle/rt64_application.cpp

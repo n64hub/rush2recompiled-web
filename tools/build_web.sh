@@ -22,8 +22,9 @@
 #      frame's rate its last workload's, its place on the timeline when that one came, the next frame there once it
 #      has ended or the queue is full, as the web's newerWorkloadQueued() has it), its car reflection, ambient
 #      occlusion, sky fog and car light shaders among the WGSL ones, in rt64_framebuffer_renderer.cpp the web's per-draw
-#      texture sets, draw index by instance and prebuilt decals' stencil mark in Rush 2's drawTriangles(), which its
-#      held particles and car lights draw through too, in rt64_raster_params.h Rush 2's particleLight after the web's
+#      texture sets, draw index by instance, prebuilt decals' stencil mark and a depth group's nearer viewport (set
+#      before the call's own draw, put back at the end of it) in Rush 2's drawTriangles(), which its held particles and
+#      car lights draw through too, in rt64_raster_params.h Rush 2's particleLight after the web's
 #      three padding words (48 bytes), in rt64_car_light.h, which only Rush 2 has, its car light
 #      composite's last two padding words as two floats, not an array (a page's push constants are a WGSL uniform
 #      buffer, where Firefox takes an array only with a 16-byte stride), in rt64_shared_queue_resources.h Rush 2's count
